@@ -143,7 +143,13 @@ LOGMILESTONE_BIN="/usr/bin/rdkLogMileStone"
 
 if [ "$WHOAMI_SUPPORT" == "true" ]; then
     osClass=$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.OsClass 2>&1)
+
+   if ! echo "$osClass" | grep -qE '^[A-Za-z0-9]{1,16}$'; then
+        logger -t xconfImageCheck "ERROR: Invalid osClass: $osClass"
+        osClass=""
+    fi
 fi
+
 
 if [ -z $LOG_PATH ]; then
     LOG_PATH="/opt/logs/"
