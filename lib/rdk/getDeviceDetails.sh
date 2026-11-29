@@ -581,9 +581,8 @@ updateMissingParameters()
                 if [ -f "$file" ] && [ ! -L "$file" ] && [ -O "$file" ] && [ "$(head -n 1 "$file")" != "" ]; then
                     tmpfile=$(mktemp)
                     value=$(head -n 1 "$file")
-                    awk -v key="$param" -v val="$value" -F= '
-                        BEGIN{OFS="="}
-                        $1==key {$2=val}
+                    AWK_CACHE_VALUE="$value" awk -v key="$param" -F= '
+                        $1==key {$0=key "=" ENVIRON["AWK_CACHE_VALUE"]}
                         {print}
                     ' "$deviceDetailsCache" > "$tmpfile" &&
                     chmod 644 "$tmpfile" &&
