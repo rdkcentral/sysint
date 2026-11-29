@@ -640,10 +640,12 @@ if [ "$command" != "" ]; then
      # /tmp is world-writable: discard any cache or /tmp/.<param> file that is a
      # symlink or not owned by the running user so it is regenerated, never trusted
      if [ -n "$parameter" ] && [ "$parameter" != "all" ]; then
-         if ! echo "$parameter" | grep -Eq '^[A-Za-z0-9:._-]+$'; then
-             logMsg "Error: invalid parameter"
-             exit 1
-         fi
+         case "$parameter" in
+             *[!A-Za-z0-9:._-]*)
+                 logMsg "Error: invalid parameter"
+                 exit 1
+                 ;;
+         esac
          if [ -e "/tmp/.$parameter" ] || [ -L "/tmp/.$parameter" ]; then
              if [ -L "/tmp/.$parameter" ] || [ ! -f "/tmp/.$parameter" ] || [ ! -O "/tmp/.$parameter" ]; then
                  rm -f "/tmp/.$parameter"
