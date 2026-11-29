@@ -559,8 +559,8 @@ executeServiceRequestOutput()
 
 updateMissingParameters()
 {
-        # /tmp is world-writable: ignore a cache that is a symlink
-        if [ -L "$deviceDetailsCache" ] || [ ! -f "$deviceDetailsCache" ]; then
+        # /tmp is world-writable: ignore a cache that is a symlink or not owned by us
+        if [ -L "$deviceDetailsCache" ] || [ ! -f "$deviceDetailsCache" ] || [ ! -O "$deviceDetailsCache" ]; then
             return 0
         fi
         data=$(sed -n '/=$/p' "$deviceDetailsCache" | tr "=" " ")
@@ -574,11 +574,11 @@ updateMissingParameters()
                 esac
                 file="/tmp/.$param"
                 if [ -e "$file" ] || [ -L "$file" ]; then
-                    if [ -L "$file" ] || [ ! -f "$file" ]; then
+                    if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -O "$file" ]; then
                         rm -f "$file" || continue
                     fi
                 fi
-                if [ -f "$file" ] && [ ! -L "$file" ] && [ "$(head -n 1 "$file")" != "" ]; then
+                if [ -f "$file" ] && [ ! -L "$file" ] && [ -O "$file" ] && [ "$(head -n 1 "$file")" != "" ]; then
                     tmpfile=$(mktemp)
                     value=$(head -n 1 "$file")
                     awk -v key="$param" -v val="$value" -F= '
@@ -629,7 +629,7 @@ unlock()
 
 # /tmp is world-writable: discard a cache that is a symlink or not a regular file owned by us
 if [ -e "$deviceDetailsCache" ] || [ -L "$deviceDetailsCache" ]; then
-    if [ -L "$deviceDetailsCache" ] || [ ! -f "$deviceDetailsCache" ]; then
+    if [ -L "$deviceDetailsCache" ] || [ ! -f "$deviceDetailsCache" ] || [ ! -O "$deviceDetailsCache" ]; then
         rm -f "$deviceDetailsCache"
     fi
 fi
@@ -645,7 +645,7 @@ if [ "$command" != "" ]; then
              exit 1
          fi
          if [ -e "/tmp/.$parameter" ] || [ -L "/tmp/.$parameter" ]; then
-             if [ -L "/tmp/.$parameter" ] || [ ! -f "/tmp/.$parameter" ]; then
+             if [ -L "/tmp/.$parameter" ] || [ ! -f "/tmp/.$parameter" ] || [ ! -O "/tmp/.$parameter" ]; then
                  rm -f "/tmp/.$parameter"
              fi
          fi
