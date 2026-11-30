@@ -80,12 +80,21 @@ alertLog() {
 }
 
 # Extract upload end point from DCM processed telemetry profile
-if [ -f $TELEMETRY_PROFILE_DEFAULT_PATH ]; then
-    UPLOAD_END_POINT=`grep '"uploadRepository:URL":"' $TELEMETRY_PROFILE_DEFAULT_PATH | awk -F 'uploadRepository:URL":' '{print $NF}' | awk -F '",' '{print $1}' | sed 's/"//g' | sed 's/}//g'`
-    if [ ! -z "$UPLOAD_END_POINT" ]; then
-        alertLog "Deep sleep notification end point = $UPLOAD_END_POINT" 
+if [ -f "$TELEMETRY_PROFILE_DEFAULT_PATH" ] && [ ! -L "$TELEMETRY_PROFILE_DEFAULT_PATH" ]; then
+    DCM_SETTINGS_OWNER=$(stat -c '%u' "$TELEMETRY_PROFILE_DEFAULT_PATH" 2>/dev/null)
+    if [ "$DCM_SETTINGS_OWNER" = "0" ]; then
+        UPLOAD_END_POINT=`grep '"uploadRepository:URL":"' "$TELEMETRY_PROFILE_DEFAULT_PATH" | awk -F 'uploadRepository:URL":' '{print $NF}' | awk -F '","' '{print $1}' | sed 's/"//g' | sed 's/}//g'`
+        if [ -z "$UPLOAD_END_POINT" ]; then
+            alertLog "Empty upload endpoint: $UPLOAD_END_POINT from $TELEMETRY_PROFILE_DEFAULT_PATH"
+            exit 1
+        fi
+        if ! printf '%s\n' "$UPLOAD_END_POINT" | grep -Eq '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$'; then
+            alertLog "Invalid upload endpoint in $TELEMETRY_PROFILE_DEFAULT_PATH"
+            exit 1
+        fi
+        alertLog "Deep sleep notification end point = $UPLOAD_END_POINT"
     else
-        alertLog "Empty upload endpoint: $UPLOAD_END_POINT from $TELEMETRY_PROFILE_DEFAULT_PATH"
+        alertLog "$TELEMETRY_PROFILE_DEFAULT_PATH is not owned by root"
         exit 1
     fi
 else
