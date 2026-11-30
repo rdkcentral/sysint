@@ -107,18 +107,38 @@ estb_mac=$(getEstbMacAddress)
 software_version=`grep ^imagename: /version.txt | cut -d ':' -f2`
 
 
+HTTP_DATA_FILENAME=$(mktemp /tmp/alertSystemData.XXXXXX.json 2>/dev/null)
+if [ -z "$HTTP_DATA_FILENAME" ]; then
+    alertLog "$SCRIPT_NAME: unable to create HTTP data file"
+    exit 1
+fi
+chmod 600 "$HTTP_DATA_FILENAME" 2>/dev/null
+trap 'rm -f "$HTTP_DATA_FILENAME"' EXIT
+
+jsonEscape() {
+    printf '%s' "$1" | tr '\r\n\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+MSG_DATA_JSON=$(jsonEscape "$MSG_DATA")
+PROCESS_NAME_JSON=$(jsonEscape "$PROCESS_NAME")
+ESTB_MAC_JSON=$(jsonEscape "$estb_mac")
+SOFTWARE_VERSION_JSON=$(jsonEscape "$software_version")
+PARTNER_ID_JSON=$(jsonEscape "$partnerId")
+CURRENT_TIME_JSON=$(jsonEscape "$currentTime")
+
 if [ "x$PROCESS_NAME" == "xdeepSleepMgrMain" ]; then
     # Message data is actual metadata header in case of trigger from deepSleep manager process
-    # This change is needed since there are data clouds in different deployment which are not flexible to accomodate any deviations in data format
-    strjson="{\"searchResult\":[{\"Time\":\"$currentTime\"},{\"process_name\":\"$PROCESS_NAME\"},{\"mac\":\"$estb_mac\"},{\"Version\":\"$software_version\"},{\"PartnerId\":\"$partnerId\"},{\"$MSG_DATA\":\"1\"}]}"
+    strjson="{\"searchResult\":[{\"Time\":\"$CURRENT_TIME_JSON\"},{\"process_name\":\"$PROCESS_NAME_JSON\"},{\"mac\":\"$ESTB_MAC_JSON\"},{\"Version\":\"$SOFTWARE_VERSION_JSON\"},{\"PartnerId\":\"$PARTNER_ID_JSON\"},{\"$MSG_DATA_JSON\":\"1\"}]}"
 else
-    strjson="{\"searchResult\":[{\"process_name\":\"$PROCESS_NAME\"},{\"mac\":\"$estb_mac\"},{\"Version\":\"$software_version\"},{\"msgTime\":\"$currentTime\"},{\"PartnerId\":\"$partnerId\"},{\"logEntry\":\"$MSG_DATA\"}]}"
+    strjson="{\"searchResult\":[{\"process_name\":\"$PROCESS_NAME_JSON\"},{\"mac\":\"$ESTB_MAC_JSON\"},{\"Version\":\"$SOFTWARE_VERSION_JSON\"},{\"msgTime\":\"$CURRENT_TIME_JSON\"},{\"PartnerId\":\"$PARTNER_ID_JSON\"},{\"logEntry\":\"$MSG_DATA_JSON\"}]}"
 fi
 
-if [ -f $EnableOCSPStapling ] || [ -f $EnableOCSP ]; then
-    CURL_INPUT=" -w '%{http_code}\n' -H \"Accept: application/json\" -H \"Content-type: application/json\" -X POST -d '$strjson' -o \"$HTTP_FILENAME\" \"$UPLOAD_END_POINT\" --cert-status --connect-timeout 30 -m 30 "
+printf '%s' "$strjson" > "$HTTP_DATA_FILENAME"
+
+if [ -f "$EnableOCSPStapling" ] || [ -f "$EnableOCSP" ]; then
+    CURL_INPUT=" -w '%{http_code}\n' -H \"Accept: application/json\" -H \"Content-type: application/json\" -X POST -d \"@$HTTP_DATA_FILENAME\" -o \"$HTTP_FILENAME\" \"$UPLOAD_END_POINT\" --cert-status --connect-timeout 30 -m 30 "
 else
-    CURL_INPUT=" -w '%{http_code}\n' -H \"Accept: application/json\" -H \"Content-type: application/json\" -X POST -d '$strjson' -o \"$HTTP_FILENAME\" \"$UPLOAD_END_POINT\" --connect-timeout 30 -m 30 "
+    CURL_INPUT=" -w '%{http_code}\n' -H \"Accept: application/json\" -H \"Content-type: application/json\" -X POST -d \"@$HTTP_DATA_FILENAME\" -o \"$HTTP_FILENAME\" \"$UPLOAD_END_POINT\" --connect-timeout 30 -m 30 "
 fi
 alertLog "$SCRIPT_NAME: CURL_INPUT : $CURL_INPUT"
 
