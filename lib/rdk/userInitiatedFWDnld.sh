@@ -382,7 +382,7 @@ imageDownloadToLocalServer ()
         sendTLSRequest $CodebigFlag
         ret=$?
         http_code=$(awk '{print $1}' $CURL_INFO)
-	 // changes made by Asha - rdkcentral-sysint_High_019
+	 #changes made by Asha - rdkcentral-sysint_High_019
 		case "$http_code" in
            [0-9][0-9][0-9]) ;;
            *) http_code="000" ;;
@@ -397,7 +397,7 @@ imageDownloadToLocalServer ()
                failureReason="Image Download Failed - Unable to connect"
             elif [ "x$http_code" = "x404" ]; then
                failureReason="Image Download Failed - Server not Found"
-	     // changes made by Asha - rdkcentral-sysint_High_019
+	     #changes made by Asha - rdkcentral-sysint_High_019
             elif [[ "$http_code" == 50[0-9] || "$http_code" == 51[01] ]]; then
                failureReason="Image Download Failed - Error response from server"
             else
@@ -746,7 +746,7 @@ else
     ImagePath=$2
     Protocol=$1
     DEFER_REBOOT=$5
- //Added by Asha  rdkcentral-sysint_High_028
+ #Added by Asha  rdkcentral-sysint_High_028
     case "$Protocol" in
           http|https|usb) ;;
           *) swupdateLog "Rejected unknown protocol"; exit 1 ;;

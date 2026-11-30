@@ -118,7 +118,7 @@ EnableOCSPStapling="/tmp/.EnableOCSPStapling"
 EnableOCSP="/tmp/.EnableOCSPCA"
 
 DEVXCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfDEVUrl 2>&1)
-// Removed and added by Asha rdkcentral-sysint_High_027
+#Removed and added by Asha rdkcentral-sysint_High_027
 devHost=${DEVXCONFDEFAULT#https://}; devHost=${devHost%%/*}
 case "$DEVXCONF_URL" in
     https://"$devHost"/*|https://"$devHost") ;;
@@ -146,7 +146,7 @@ LOGMILESTONE_BIN="/usr/bin/rdkLogMileStone"
 
 if [ "$WHOAMI_SUPPORT" == "true" ]; then
     osClass=$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.OsClass 2>&1)
-    // Added by Asha rdkcentral-sysint_High_015
+    #Added by Asha rdkcentral-sysint_High_015
     case "$osClass" in
         ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
             logger -t xconfImageCheck "ERROR: Invalid osClass"
@@ -284,7 +284,7 @@ getBuildType()
         echo 'vbn'
     else
         echo $str | grep -q 'PROD'
-	// Added by Asha rdkcentral-sysint_High_030
+	#Added by Asha rdkcentral-sysint_High_030
         if [ -e "$1" ] || [ -L "$1" ]; then
           if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = "0" ]; then
             FILENAME=$1
@@ -309,7 +309,7 @@ updateDownloadUrl()
     else
         cloudFWLocation="$1"
     fi
-    // Added by Asha rdkcentral-sysint_High_032
+    #Added by Asha rdkcentral-sysint_High_032
    if [ -L "$DownloadUrlFile" ]; then
       echo "`Timestamp` $DownloadUrlFile is a symlink, refusing"
       return 1
@@ -516,7 +516,7 @@ createJsonString () {
     else
         ACTIVATE_FLAG='&activationInProgress=true'
     fi
-     // Added by Asha rdkcentral-sysint_High_033
+     #Added by Asha rdkcentral-sysint_High_033
       MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
       case "$MFR_NAME" in
           ""|*[!A-Za-z0-9_\ -]*) MFR_NAME=""
@@ -574,7 +574,7 @@ sendXCONFCodebigRequest () {
             echo ADDITIONAL_FW_VER_INFO: $pdriFwVerInfo$remoteInfo
             t2ValNotify "RCU_FWver_split" "$pdriFwVerInfo$remoteInfo"
         fi
-	//Added by Asha   rdkcentral-sysint_High_017
+	#Added by Asha   rdkcentral-sysint_High_017
         CB_SIGNED_REQUEST=$(GetServiceUrl "$request_type" "$JSONSTR")
         if [ -n "$CB_SIGNED_REQUEST" ]
 
