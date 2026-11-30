@@ -118,9 +118,12 @@ EnableOCSPStapling="/tmp/.EnableOCSPStapling"
 EnableOCSP="/tmp/.EnableOCSPCA"
 
 DEVXCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfDEVUrl 2>&1)
-if [ -z "$DEVXCONF_URL" ]; then
-    DEVXCONF_URL="$DEVXCONFDEFAULT"
-fi
+// Removed and added by Asha rdkcentral-sysint_High_027
+devHost=${DEVXCONFDEFAULT#https://}; devHost=${devHost%%/*}
+case "$DEVXCONF_URL" in
+    https://"$devHost"/*|https://"$devHost") ;;
+    *) DEVXCONF_URL="$DEVXCONFDEFAULT" ;;
+esac
 
 XCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfUrl 2>&1)
 if [ -z "$XCONF_URL" ]; then
@@ -143,13 +146,21 @@ LOGMILESTONE_BIN="/usr/bin/rdkLogMileStone"
 
 if [ "$WHOAMI_SUPPORT" == "true" ]; then
     osClass=$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.OsClass 2>&1)
+    // Added by Asha rdkcentral-sysint_High_015
+    case "$osClass" in
+        ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
+            logger -t xconfImageCheck "ERROR: Invalid osClass"
+            osClass=""
+            ;;
+        *)
+            if [ "${#osClass}" -gt 16 ]; then
+                logger -t xconfImageCheck "ERROR: Invalid osClass"
+                osClass=""
+            fi
+            ;;
+    esac
 
-   if ! echo "$osClass" | grep -qE '^[A-Za-z0-9]{1,16}$'; then
-        logger -t xconfImageCheck "ERROR: Invalid osClass: $osClass"
-        osClass=""
-    fi
 fi
-
 
 if [ -z $LOG_PATH ]; then
     LOG_PATH="/opt/logs/"
@@ -273,15 +284,17 @@ getBuildType()
         echo 'vbn'
     else
         echo $str | grep -q 'PROD'
-        if [[ $? -eq 0 ]] ; then
-            echo 'prod'
+	// Added by Asha rdkcentral-sysint_High_030
+        if [ -e "$1" ] || [ -L "$1" ]; then
+          if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = "0" ]; then
+            FILENAME=$1
+            cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' "$FILENAME" | sed 's/"firmwareLocation":"//')
+          else
+            echo "`Timestamp` Untrusted response file $1, ignoring"
+            return 1
+          fi
         else
-            echo $str | grep -q 'QA'
-            if [[ $? -eq 0 ]] ; then
-                echo 'qa'
-            else
-                echo 'dev'
-            fi
+         cloudFWLocation="$1"
         fi
     fi
 }
@@ -296,13 +309,22 @@ updateDownloadUrl()
     else
         cloudFWLocation="$1"
     fi
-
-    if [ -f "$DownloadUrlFile" ]; then
-         echo "`Timestamp` $DownloadUrlFile already exists with `cat $DownloadUrlFile`"
-    else
-        echo "`Timestamp` Creating $DownloadUrlFile with $cloudFWLocation"
-        echo "$cloudFWLocation" > $DownloadUrlFile
-    fi
+    // Added by Asha rdkcentral-sysint_High_032
+   if [ -L "$DownloadUrlFile" ]; then
+      echo "`Timestamp` $DownloadUrlFile is a symlink, refusing"
+      return 1
+   elif [ -f "$DownloadUrlFile" ]; then
+      echo "`Timestamp` $DownloadUrlFile already exists with `cat "$DownloadUrlFile"`"
+   else
+       case "$cloudFWLocation" in
+          https://*[!A-Za-z0-9._~:/?#@!%+=,-]*|https://) return 1 ;;
+          https://*) ;;
+          *) return 1 ;;
+      esac
+      echo "`Timestamp` Creating $DownloadUrlFile"
+      tmpFile=$(mktemp "$DownloadUrlFile.XXXXXX") || return 1
+      printf '%s\n' "$cloudFWLocation" > "$tmpFile" && mv -f "$tmpFile" "$DownloadUrlFile" || { rm -f "$tmpFile"; return 1; }
+  fi
 }
 
 ## get Server URL
@@ -494,7 +516,13 @@ createJsonString () {
     else
         ACTIVATE_FLAG='&activationInProgress=true'
     fi
-    MFR_NAME=`sh $RDK_PATH/getDeviceDetails.sh read manufacturer`
+     // Added by Asha rdkcentral-sysint_High_033
+      MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
+      case "$MFR_NAME" in
+          ""|*[!A-Za-z0-9_\ -]*) MFR_NAME=""
+      esac
+        [ "${#MFR_NAME}" -le 32 ] || MFR_NAME=""
+
     #Included additionalFwVerInfo and partnerId
     if [ "$(getModel)" = "RPI" ]; then
       JSONSTR='eStbMac='$(getEstbMacAddress)'&firmwareVersion='$(getFWVersion)'&env='$(getBuildType)'&model='$BOX_MODEL'&localtime='$(getLocalTime)'&timezone='EST05EDT''$CAPABILITIES''
@@ -546,18 +574,15 @@ sendXCONFCodebigRequest () {
             echo ADDITIONAL_FW_VER_INFO: $pdriFwVerInfo$remoteInfo
             t2ValNotify "RCU_FWver_split" "$pdriFwVerInfo$remoteInfo"
         fi
-        SIGN_CMD="GetServiceUrl $request_type \"$JSONSTR\""
-        eval $SIGN_CMD > /tmp/.signedRequest
-        if [ -s /tmp/.signedRequest ]
-        then
+	//Added by Asha   rdkcentral-sysint_High_017
+        CB_SIGNED_REQUEST=$(GetServiceUrl "$request_type" "$JSONSTR")
+        if [ -n "$CB_SIGNED_REQUEST" ]
+
             echo "GetServiceUrl success"
         else
             echo "GetServiceUrl failed"
             exit 1
         fi
-        CB_SIGNED_REQUEST=`cat /tmp/.signedRequest`
-        rm -f /tmp/.signedRequest
-
         sendTLSCodebigRequest "XCONF" 
         curl_result=$TLSRet
         http_code=$(awk -F\" '{print $1}' $HTTP_CODE)
