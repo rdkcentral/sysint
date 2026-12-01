@@ -35,8 +35,11 @@ aspath=/opt/www/authService/
 
 getReceiverId()
 {
-    outputR=`awk -F',' </tmp/gpid.txt '{ for (i=1; i<=NF; i++) print $i}'| grep deviceId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
+    outputR=`sh /lib/rdk/getDeviceId.sh | awk -F',' '{ for (i=1; i<=NF; i++) print $i}'| grep deviceId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
     deviceId=`echo "$outputR" | tr '[A-Z]' '[a-z]'`
+    case "$deviceId" in
+        *[!A-Za-z0-9._-]*) deviceId="" ;;
+    esac
     if [ "$deviceId" != "" ]; then
        echo "$deviceId"
     else
@@ -55,21 +58,32 @@ getReceiverId()
 getPartnerId()
 {
     if [ "$WHOAMI_SUPPORT" == "true" ]; then
-        partnerName="$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.PartnerName 2>&1)"
+        partnerName="$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.PartnerName 2>&1 >/dev/null)"
+        # Allowlist: value is later embedded in a shell command line
+        case "$partnerName" in
+            *[!A-Za-z0-9._-]*) partnerName="" ;;
+        esac
         echo "$partnerName"
         return;
     fi
     
     # Check for the partner ID
-    sh /lib/rdk/getDeviceId.sh > /tmp/partnerid.txt
-    output=`awk -F',' </tmp/partnerid.txt '{ for (i=1; i<=NF; i++) print $i}'| grep partnerId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
+    output=`sh /lib/rdk/getDeviceId.sh | awk -F',' '{ for (i=1; i<=NF; i++) print $i}'| grep partnerId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
     partnerName=`echo "$output" | tr '[A-Z]' '[a-z]'`
+    case "$partnerName" in
+        *[!A-Za-z0-9._-]*) partnerName="" ;;
+    esac
 
     if [ "$partnerName" != "" ]; then
        echo "$partnerName"
     else
-        if [ -s $aspath/partnerId3.dat ]; then
-            cat $aspath/partnerId3.dat
+        filePartnerId=""
+        [ -s "$aspath/partnerId3.dat" ] && filePartnerId="$(cat "$aspath/partnerId3.dat")"
+        case "$filePartnerId" in
+            *[!A-Za-z0-9._-]*) filePartnerId="" ;;
+        esac
+        if [ "$filePartnerId" != "" ]; then
+            echo "$filePartnerId"
         else
 
             # Use default partnerId
@@ -92,8 +106,10 @@ getPartnerId()
 getExperience()
 {
     # Check for the Experience
-    curl -H "Authorization: Bearer `WPEFrameworkSecurityUtility | cut -d '"' -f 4`" --header "Content-Type: application/json" -d '{"jsonrpc":"2.0", "id":3, "method":"org.rdk.AuthService.getExperience", "params":{}}' http://127.0.0.1:9998/jsonrpc | cut -d ":" -f4-5 | sed 's/,.*/}/' > /tmp/experienceid.txt
-    experience=`awk -F',' </tmp/experienceid.txt '{ for (i=1; i<=NF; i++) print $i}'| grep experience | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
+    experience=$(curl -H "Authorization: Bearer `WPEFrameworkSecurityUtility | cut -d '"' -f 4`" --header "Content-Type: application/json" -d '{"jsonrpc":"2.0", "id":3, "method":"org.rdk.AuthService.getExperience", "params":{}}' http://127.0.0.1:9998/jsonrpc | cut -d ":" -f4-5 | sed 's/,.*/}/' | awk -F',' '{ for (i=1; i<=NF; i++) print $i}'| grep experience | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g')
+    case "$experience" in
+        *[!A-Za-z0-9._-]*) experience="" ;;
+    esac
     if [ "$experience" != "" ]; then
        echo "$experience"
     else

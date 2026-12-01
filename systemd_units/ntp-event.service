@@ -19,7 +19,7 @@
 
 [Unit]
 Description=NTP event 
-ConditionPathExists=/tmp/clock-event
+ConditionPathExists=/run/systemd/timesync/synchronized
 
 [Service]
 Type=oneshot
