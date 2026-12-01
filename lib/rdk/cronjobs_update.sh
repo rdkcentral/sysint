@@ -54,7 +54,7 @@ if [ -L "$LOCK" ]; then
     rm -f "$LOCK"
 fi
 exec 8>$LOCK
-flock -x -w 30 8 || exit 1
+flock -x 8
 
 remove()
 {
