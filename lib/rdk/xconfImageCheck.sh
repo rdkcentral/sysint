@@ -576,7 +576,7 @@ sendXCONFCodebigRequest () {
         fi
 	#Added by Asha   rdkcentral-sysint_High_017
         CB_SIGNED_REQUEST=$(GetServiceUrl "$request_type" "$JSONSTR")
-        if [ -n "$CB_SIGNED_REQUEST" ]
+        if [ -n "$CB_SIGNED_REQUEST" ]; then
 
             echo "GetServiceUrl success"
         else
