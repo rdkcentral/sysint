@@ -34,7 +34,12 @@ prepareTempLogDir() {
 
     TEMP_LOG_DIR_OWNER=$(stat -c '%u' "$TEMP_LOG_DIR" 2>/dev/null)
     TEMP_LOG_DIR_MODE=$(stat -c '%a' "$TEMP_LOG_DIR" 2>/dev/null)
-    if [ "$TEMP_LOG_DIR_OWNER" != "0" ] || [ "$TEMP_LOG_DIR_MODE" != "700" ]; then
+    if [ "$TEMP_LOG_DIR_OWNER" != "0" ]; then
+        return 1
+    fi
+    if [ "$TEMP_LOG_DIR_MODE" = "755" ]; then
+        chmod 700 "$TEMP_LOG_DIR" 2>/dev/null || return 1
+    elif [ "$TEMP_LOG_DIR_MODE" != "700" ]; then
         return 1
     fi
 
