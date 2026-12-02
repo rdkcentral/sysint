@@ -760,7 +760,7 @@ else
               /run/media/*|/mnt/usb*) ;;
               *) swupdateLog "USB path not on approved media"; exit 1 ;;
           esac
-          grep -q " $ImagePath " /proc/mounts 2>/dev/null || {
+	   awk -v path="$ImagePath" '$2 == path { found=1 } END { exit !found }' /proc/mounts 2>/dev/null || {
              swupdateLog "USB path is not a mounted device"; exit 1; }
       fi
      if [ "$DEFER_REBOOT" != "1" ]; then

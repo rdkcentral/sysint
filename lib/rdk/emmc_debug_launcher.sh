@@ -54,6 +54,9 @@ if [ -f /opt/emmc_debug_config -a -s /opt/emmc_debug_config ];then
     }
     default_interval=${config_values%% *}
     default_size=${config_values#* }
+    if [ "$(cat /opt/emmc_debug_config)" != "$config_values" ]; then
+         printf '%s\n' "$config_values" > /opt/emmc_debug_config || exit 1
+    fi
 fi
 
 echo "`/bin/timestamp` Configuring EMMC Debug with Interval: $default_interval size= $default_size" >> /opt/logs/emmc_debug.log

@@ -273,7 +273,6 @@ getSerialNumber()
     serNum=`sh $RDK_PATH/serialNumber.sh`
     echo $serNum
 }
-
 # identifies whether it is a VBN or PROD build
 getBuildType()
 {
@@ -284,17 +283,15 @@ getBuildType()
         echo 'vbn'
     else
         echo $str | grep -q 'PROD'
-	#Added by Asha rdkcentral-sysint_High_030
-        if [ -e "$1" ] || [ -L "$1" ]; then
-          if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = "0" ]; then
-            FILENAME=$1
-            cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' "$FILENAME" | sed 's/"firmwareLocation":"//')
-          else
-            echo "`Timestamp` Untrusted response file $1, ignoring"
-            return 1
-          fi
+        if [[ $? -eq 0 ]] ; then
+            echo 'prod'
         else
-         cloudFWLocation="$1"
+            echo $str | grep -q 'QA'
+            if [[ $? -eq 0 ]] ; then
+                echo 'qa'
+            else
+                echo 'dev'
+            fi
         fi
     fi
 }
@@ -303,28 +300,37 @@ updateDownloadUrl()
 {
     DownloadUrlFile="/tmp/.xconfssrdownloadurl"
 
-    if [ -f "$1" ]; then
-        FILENAME=$1
-        cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' $FILENAME | sed 's/"firmwareLocation":"//')
+    # Added by Asha rdkcentral-sysint_High_030
+    if [ -e "$1" ] || [ -L "$1" ]; then
+        if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = "0" ]; then
+            FILENAME=$1
+            cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' "$FILENAME" | sed 's/"firmwareLocation":"//')
+        else
+            echo "`Timestamp` Untrusted response file $1, ignoring"
+            return 1
+        fi
     else
         cloudFWLocation="$1"
     fi
-    #Added by Asha rdkcentral-sysint_High_032
+ # Added by Asha rdkcentral-sysint_High_032
    if [ -L "$DownloadUrlFile" ]; then
       echo "`Timestamp` $DownloadUrlFile is a symlink, refusing"
       return 1
-   elif [ -f "$DownloadUrlFile" ]; then
-      echo "`Timestamp` $DownloadUrlFile already exists with `cat "$DownloadUrlFile"`"
-   else
-       case "$cloudFWLocation" in
-          https://*[!A-Za-z0-9._~:/?#@!%+=,-]*|https://) return 1 ;;
+   fi
+   # Added by Asha rdkcentral-sysint_Medium_005
+   rm -f "$DownloadUrlFile"
+   case "$cloudFWLocation" in
+	  https://*[!A-Za-z0-9._~:/?#@!%+=,\&-]*|https://) return 1 ;;
           https://*) ;;
+	  404) ;;
           *) return 1 ;;
       esac
+	  #Added by Asha rdkcentral-sysint_Medium_004
+      fwHost=${cloudFWLocation#https://}; fwHost=${fwHost%%[/?#]*}
+      case "$fwHost" in "${XCONFDEFAULT#https://}"|"${DEVXCONFDEFAULT#https://}") ;; *) return 1 ;; esac
       echo "`Timestamp` Creating $DownloadUrlFile"
       tmpFile=$(mktemp "$DownloadUrlFile.XXXXXX") || return 1
       printf '%s\n' "$cloudFWLocation" > "$tmpFile" && mv -f "$tmpFile" "$DownloadUrlFile" || { rm -f "$tmpFile"; return 1; }
-  fi
 }
 
 ## get Server URL
