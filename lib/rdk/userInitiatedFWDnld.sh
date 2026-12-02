@@ -382,6 +382,11 @@ imageDownloadToLocalServer ()
         sendTLSRequest $CodebigFlag
         ret=$?
         http_code=$(awk '{print $1}' $CURL_INFO)
+	 #changes made by Asha - rdkcentral-sysint_High_019
+		case "$http_code" in
+           [0-9][0-9][0-9]) ;;
+           *) http_code="000" ;;
+        esac
     fi
 
     if [ $ret -ne 0 ] || [ "$http_code" != "200" ]; then
@@ -392,7 +397,8 @@ imageDownloadToLocalServer ()
                failureReason="Image Download Failed - Unable to connect"
             elif [ "x$http_code" = "x404" ]; then
                failureReason="Image Download Failed - Server not Found"
-            elif [[ "$http_code" -ge 500 ]] && [[ "$http_code" -le 511 ]]; then
+	     #changes made by Asha - rdkcentral-sysint_High_019
+            elif [[ "$http_code" == 50[0-9] || "$http_code" == 51[01] ]]; then
                failureReason="Image Download Failed - Error response from server"
             else
                failureReason="Image Download Failed - Unknown"
@@ -740,11 +746,26 @@ else
     ImagePath=$2
     Protocol=$1
     DEFER_REBOOT=$5
-
-    if [ "$DEFER_REBOOT" != "1" ]; then
-        DEFER_REBOOT=0;
-    fi
-
+ #Added by Asha  rdkcentral-sysint_High_028
+    case "$Protocol" in
+          http|https|usb) ;;
+          *) swupdateLog "Rejected unknown protocol"; exit 1 ;;
+       esac
+     case "$ImageName" in
+         ""|*[!A-Za-z0-9._-]*) swupdateLog "Rejected invalid image name"; exit 1 ;;
+     esac
+      if [ "$Protocol" = "usb" ]; then
+          case "$ImagePath" in
+             *..*|*[!A-Za-z0-9._/-]*) swupdateLog "Rejected invalid USB path"; exit 1 ;;
+              /run/media/*|/mnt/usb*) ;;
+              *) swupdateLog "USB path not on approved media"; exit 1 ;;
+          esac
+	   awk -v path="$ImagePath" '$2 == path { found=1 } END { exit !found }' /proc/mounts 2>/dev/null || {
+             swupdateLog "USB path is not a mounted device"; exit 1; }
+      fi
+     if [ "$DEFER_REBOOT" != "1" ]; then
+         DEFER_REBOOT=0;
+     fi
     swupdateLog "ImageName = $ImageName"
     swupdateLog "ImagePath = $ImagePath"
     swupdateLog "DEFER_REBOOT = $DEFER_REBOOT"

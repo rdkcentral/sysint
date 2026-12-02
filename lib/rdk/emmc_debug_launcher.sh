@@ -41,14 +41,21 @@ fi
 echo "`/bin/timestamp` eMMCMitigation is enabled " >> /opt/logs/emmc_debug.log
 
 if [ -f /opt/emmc_debug_config -a -s /opt/emmc_debug_config ];then
-    delimiter_count=`cat /opt/emmc_debug_config | awk -F' ' '{ print NF }'`
-    echo "No: of Entries in Config File: $delimiter_count"
-    if [ $delimiter_count -ge 2 ];then
-         default_size=`cat /opt/emmc_debug_config | cut -d " " -f2`
-         default_interval=`cat /opt/emmc_debug_config | cut -d " " -f1`
-    else
-         default_interval=`cat /opt/emmc_debug_config | cut -d " " -f1`
-         echo $default_interval 4 > /opt/emmc_debug_config
+	#Added by Asha for rdkcentral-sysint_High_021
+	  config_values=$(awk '
+        NR != 1 { exit 1 }
+        NF < 1 || NF > 2 { exit 1 }
+        $1 !~ /^[0-9]+$/ || (NF == 2 && $2 !~ /^[0-9]+$/) { exit 1 }
+        { if (NF == 1) print $1, 4; else print $1, $2 }
+        END { if (NR != 1) exit 1 }
+    ' /opt/emmc_debug_config) || {
+        echo "`/bin/timestamp` Invalid /opt/emmc_debug_config; expected one line with one or two integer fields" >> /opt/logs/emmc_debug.log
+        exit 1
+    }
+    default_interval=${config_values%% *}
+    default_size=${config_values#* }
+    if [ "$(cat /opt/emmc_debug_config)" != "$config_values" ]; then
+         printf '%s\n' "$config_values" > /opt/emmc_debug_config || exit 1
     fi
 fi
 
