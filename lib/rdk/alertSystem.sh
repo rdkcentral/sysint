@@ -83,7 +83,7 @@ alertLog() {
 if [ -f "$TELEMETRY_PROFILE_DEFAULT_PATH" ] && [ ! -L "$TELEMETRY_PROFILE_DEFAULT_PATH" ]; then
     DCM_SETTINGS_OWNER=$(stat -c '%u' "$TELEMETRY_PROFILE_DEFAULT_PATH" 2>/dev/null)
     if [ "$DCM_SETTINGS_OWNER" = "0" ]; then
-        UPLOAD_END_POINT=`grep '"uploadRepository:URL":"' "$TELEMETRY_PROFILE_DEFAULT_PATH" | awk -F 'uploadRepository:URL":' '{print $NF}' | awk -F '","' '{print $1}' | sed 's/"//g' | sed 's/}//g'`
+        UPLOAD_END_POINT=`grep '"uploadRepository:URL":"' "$TELEMETRY_PROFILE_DEFAULT_PATH" | awk -F 'uploadRepository:URL":' '{print $NF}' | awk -F '",' '{print $1}' | sed 's/"//g' | sed 's/}//g'`
         if [ -z "$UPLOAD_END_POINT" ]; then
             alertLog "Empty upload endpoint: $UPLOAD_END_POINT from $TELEMETRY_PROFILE_DEFAULT_PATH"
             exit 1
@@ -107,7 +107,7 @@ estb_mac=$(getEstbMacAddress)
 software_version=`grep ^imagename: /version.txt | cut -d ':' -f2`
 
 
-HTTP_DATA_FILENAME=$(mktemp /tmp/alertSystemData.XXXXXX.json 2>/dev/null)
+HTTP_DATA_FILENAME=$(mktemp /tmp/alertSystemData.XXXXXX 2>/dev/null)
 if [ -z "$HTTP_DATA_FILENAME" ]; then
     alertLog "$SCRIPT_NAME: unable to create HTTP data file"
     exit 1

@@ -97,38 +97,13 @@ uptime
 run_top_command
 cpu_statistics
 
-TOP_COUNT_PATH="/tmp/.top_count"
-
-curr_count="0"
-if [ -f "$TOP_COUNT_PATH" ] && [ ! -L "$TOP_COUNT_PATH" ]; then
-    topCountOwner=$(stat -c '%u' "$TOP_COUNT_PATH" 2>/dev/null)
-    if [ "$topCountOwner" = "0" ]; then
-        curr_count=$(cat "$TOP_COUNT_PATH" 2>/dev/null)
-    fi
+if [ -f /tmp/.top_count ]; then
+	curr_count=`cat /tmp/.top_count`
+    count=$(( curr_count + 1 ))
+	if [ $count -eq 6 ]; then
+		top -b -n1 | grep -vE 'grep|run.sh'
+		cat /proc/meminfo
+		count=0
+	fi
 fi
-
-case "$curr_count" in
-    ''|*[!0-9]*) curr_count="0" ;;
-esac
-
-count=$((curr_count + 1))
-if [ "$count" -eq 6 ]; then
-    top -b -n1 | grep -vE 'grep|run.sh'
-    cat /proc/meminfo
-    count=0
-fi
-
-TOP_COUNT_TMP=$(mktemp /tmp/.top_count.tmp.XXXXXX 2>/dev/null)
-if [ -n "$TOP_COUNT_TMP" ]; then
-    chmod 600 "$TOP_COUNT_TMP" 2>/dev/null
-    printf '%s\n' "$count" > "$TOP_COUNT_TMP"
-    if [ -s "$TOP_COUNT_TMP" ]; then
-        mv -f "$TOP_COUNT_TMP" "$TOP_COUNT_PATH"
-        chmod 600 "$TOP_COUNT_PATH" 2>/dev/null
-    else
-        rm -f "$TOP_COUNT_TMP"
-    fi
-else
-    echo "Unable to safely update $TOP_COUNT_PATH"
-fi
-
+echo "$count" > /tmp/.top_count
