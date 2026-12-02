@@ -192,21 +192,36 @@ clearOlderPacketCaptures()
 
 oldLogsFolderCleanup()
 {
-    oldestFolder=$(ls -ldst /opt/logs/*-logbackup | tail -n 1)
-    while [ "$oldestFolder" ]                
-    do                                     
-       deleteFolder=`echo ${oldestFolder##* }`
-       if [ "$deleteFolder" ] && [ -d "$deleteFolder" ];then
+    while [ "$(find "$LOG_PATH" -maxdepth 1 -type d -name '*-logbackup' -print -quit 2>/dev/null)" ]
+    do
+        deleteFolder=""
+        oldestTime=""
+
+        for candidateFolder in "$LOG_PATH"/*-logbackup
+        do
+            if [ -d "$candidateFolder" ] && [ ! -L "$candidateFolder" ]; then
+                candidateTime=$(stat -c '%Y' "$candidateFolder" 2>/dev/null)
+                case "$candidateTime" in
+                    ''|*[!0-9]*) continue ;;
+                esac
+
+                if [ -z "$oldestTime" ] || [ "$candidateTime" -lt "$oldestTime" ]; then
+                    oldestTime=$candidateTime
+                    deleteFolder=$candidateFolder
+                fi
+            fi
+        done
+
+        if [ -n "$deleteFolder" ]; then
             echo "$(/bin/timestamp) Old Reboot Reasons Inside $deleteFolder ..!" >> /tmp/disk_cleanup.log
-            grep -irn "Reboot" $deleteFolder | grep -v disk_cleanup.log | grep -v dcmscript.log | grep -v dca_output.txt | grep -v top_log.txt >> /tmp/disk_cleanup.log
+            grep -irn "Reboot" "$deleteFolder" | grep -v disk_cleanup.log | grep -v dcmscript.log | grep -v dca_output.txt | grep -v top_log.txt >> /tmp/disk_cleanup.log
             echo "$(/bin/timestamp) Deleting the folder: $deleteFolder" >> /tmp/disk_cleanup.log
-            rm -rf $deleteFolder
+            rm -rf -- "$deleteFolder"
             count=$(counter $count)
-            disk_size_check $count                         
-            oldestFolder=$(ls -ldst /opt/logs/*-logbackup | tail -n 1)
-       else
-            oldestFolder=""
-       fi
+            disk_size_check $count
+        else
+            break
+        fi
     done
 }
 

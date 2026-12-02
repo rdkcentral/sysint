@@ -19,26 +19,64 @@
 ##############################################################################
 . /etc/include.properties
 . /etc/device.properties
+TEMP_LOG_DIR="/tmp/logs"
 TEMP_LOG="/tmp/logs/messages.txt"
 RTL_LOG_FILE="$LOG_PATH/dcmscript.log"
-if [ "$LIGHTSLEEP_ENABLE" == "true" ] && [ -f /tmp/.standby ]; then
-    if [ ! -d /tmp/logs ] ;then
-        mkdir /tmp/logs
+
+prepareTempLogDir() {
+    if [ -L "$TEMP_LOG_DIR" ] || [ -L "$TEMP_LOG" ]; then
+        return 1
     fi
-    if [ -f /lib/rdk/cpu-statistics.sh ];then
-        sh /lib/rdk/cpu-statistics.sh >> $TEMP_LOG
+
+    if [ ! -d "$TEMP_LOG_DIR" ]; then
+        mkdir -m 700 "$TEMP_LOG_DIR" 2>/dev/null || return 1
     fi
-    if [ -f /lib/rdk/vm-statistics.sh ];then
-        sh /lib/rdk/vm-statistics.sh >> $TEMP_LOG
+
+    TEMP_LOG_DIR_OWNER=$(stat -c '%u' "$TEMP_LOG_DIR" 2>/dev/null)
+    TEMP_LOG_DIR_MODE=$(stat -c '%a' "$TEMP_LOG_DIR" 2>/dev/null)
+    if [ "$TEMP_LOG_DIR_OWNER" != "0" ] || [ "$TEMP_LOG_DIR_MODE" != "700" ]; then
+        return 1
     fi
-    if [ -f /lib/rdk/temperature-telemetry.sh ];then
-        sh /lib/rdk/temperature-telemetry.sh >> $TEMP_LOG
+
+    if [ -e "$TEMP_LOG" ]; then
+        TEMP_LOG_OWNER=$(stat -c '%u' "$TEMP_LOG" 2>/dev/null)
+        if [ "$TEMP_LOG_OWNER" != "0" ]; then
+            return 1
+        fi
+        chmod 600 "$TEMP_LOG" 2>/dev/null || return 1
+    else
+        (umask 077; : >> "$TEMP_LOG") 2>/dev/null || return 1
+        chmod 600 "$TEMP_LOG" 2>/dev/null || return 1
+    fi
+
+    return 0
+}
+
+STANDBY_VALID=false
+if [ -f /tmp/.standby ] && [ ! -L /tmp/.standby ]; then
+    STANDBY_OWNER=$(stat -c '%u' /tmp/.standby 2>/dev/null)
+    if [ "$STANDBY_OWNER" = "0" ]; then
+        STANDBY_VALID=true
+    fi
+fi
+
+if [ "$LIGHTSLEEP_ENABLE" == "true" ] && [ "$STANDBY_VALID" = "true" ]; then
+    if prepareTempLogDir; then
+        if [ -f /lib/rdk/cpu-statistics.sh ];then
+            sh /lib/rdk/cpu-statistics.sh >> "$TEMP_LOG"
+        fi
+        if [ -f /lib/rdk/vm-statistics.sh ];then
+            sh /lib/rdk/vm-statistics.sh >> "$TEMP_LOG"
+        fi
+        if [ -f /lib/rdk/temperature-telemetry.sh ];then
+            sh /lib/rdk/temperature-telemetry.sh >> "$TEMP_LOG"
+        fi
     fi
     exit 0
 else
-    if [ -f $TEMP_LOG ] && [ -f /etc/os-release ]; then
-        cat $TEMP_LOG >> $LOG_PATH/messages.txt
-        rm $TEMP_LOG
+    if prepareTempLogDir && [ -f "$TEMP_LOG" ] && [ -f /etc/os-release ]; then
+        cat "$TEMP_LOG" >> "$LOG_PATH/messages.txt"
+        rm -f "$TEMP_LOG"
     fi
     if [ -f /lib/rdk/cpu-statistics.sh ];then
         echo "Retrieving CPU instantaneous information for telemetry support" >> $RTL_LOG_FILE
