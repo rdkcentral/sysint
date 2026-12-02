@@ -18,6 +18,10 @@
 # limitations under the License.
 ##############################################################################
 
+if [ "$(id -u)" -ne 0 ]; then
+    echo "deviceReset.sh: operation requires root privileges" >&2
+    exit 1
+fi
 
 # input argument
 resetArg=$1
