@@ -603,7 +603,8 @@ lock()
                 if [ -s $lockPidFile ];then
 		    lockPid=$(cat $lockPidFile)
 		    if [ $? = 0 ]; then
-			if ! kill -0 $lockPid &>/dev/null; then
+			# the pid must be alive and actually be a getDeviceDetails.sh instance (not e.g. pid 1)
+			if ! kill -0 $lockPid &>/dev/null || ! tr '\0' ' ' < /proc/$lockPid/cmdline 2>/dev/null | grep -wq "getDeviceDetails.sh"; then
 				unlock "terminated process $lockPid stale"
 		  	fi
                     fi
