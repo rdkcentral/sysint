@@ -88,7 +88,7 @@ if [ -f "$TELEMETRY_PROFILE_DEFAULT_PATH" ] && [ ! -L "$TELEMETRY_PROFILE_DEFAUL
             alertLog "Empty upload endpoint: $UPLOAD_END_POINT from $TELEMETRY_PROFILE_DEFAULT_PATH"
             exit 1
         fi
-        if ! printf '%s\n' "$UPLOAD_END_POINT" | grep -Eq '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$'; then
+             if [ "$(printf '%s\n' "$UPLOAD_END_POINT" | wc -l)" -ne 1 ] || ! printf '%s\n' "$UPLOAD_END_POINT" | grep -Eq '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$'; then
             alertLog "Invalid upload endpoint in $TELEMETRY_PROFILE_DEFAULT_PATH"
             exit 1
         fi
