@@ -36,16 +36,21 @@ if [ "$DEVICE_NAME" = "PLATCO" ]; then
    timelog "Reading Timezone value from $timeZoneDSTPath file..."
    timeZone=`cat "$timeZoneDSTPath" | grep -v 'null'`
 
+   # value is user-settable: allow only IANA-zone characters (also prevents grep option/argument injection)
+   case "$timeZone" in
+      *[!A-Za-z0-9/_+-]*|-*) timelog "Invalid timezone value ignored"; timeZone="" ;;
+   esac
+
    if [ -z "$timeZone" ]; then
-      timelog "/opt/persistent/timeZoneDST is empty, default timezone America/New_York applied"
+      timelog "/opt/persistent/timeZoneDST is empty or invalid, default timezone America/New_York applied"
       timeZone="America/New_York"
    else
       timelog "Device TimeZone: $timeZone"
    fi
 
    if [ -f "$timeZoneOffsetMap" -a -s "$timeZoneOffsetMap" ]; then
-      zoneValue=`cat $timeZoneOffsetMap | grep $timeZone | cut -d ":" -f2 | sed 's/[\",]/ /g'`
-      timeZoneOffset=`cat $timeZoneOffsetMap | grep $timeZone | cut -d ":" -f3 | sed 's/[\",]/ /g'`
+      zoneValue=`grep -e "$timeZone" "$timeZoneOffsetMap" | cut -d ":" -f2 | sed 's/[\",]/ /g'`
+      timeZoneOffset=`grep -e "$timeZone" "$timeZoneOffsetMap" | cut -d ":" -f3 | sed 's/[\",]/ /g'`
    fi
 
    if [ -z "$zoneValue" -o -z "$timeZoneOffset" ]; then

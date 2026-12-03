@@ -36,7 +36,9 @@ elif [ -z "$StatusNONROOTUSER" ]; then
     touch /tmp/.EnableNonRootUser
 else
     echo "[$0]:[NONROOTUSER] Disabled"
+    # The RFC value can be set by unauthenticated local callers, so never downgrade a running
+    # system by removing the flag; a disable only takes effect on the next boot (/tmp is cleared).
     if [ -f /tmp/.EnableNonRootUser ]; then
-        rm /tmp/.EnableNonRootUser
+        echo "[$0]:[NONROOTUSER] Ignoring runtime disable request, flag retained until reboot"
     fi
 fi
