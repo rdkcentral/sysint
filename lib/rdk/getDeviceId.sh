@@ -43,7 +43,7 @@ getBootstrapPartnerId()
 {
     if [ -f "$BSFILE" ]; then
 
-        value2=$(grep -i 'X_RDKCENTRAL-COM_Syndication.PartnerId' "$BSFILE" | cut -d= -f2-)
+        value2=$(grep -i 'X_RDKCENTRAL-COM_Syndication.PartnerId' "$BSFILE" | cut -s -d= -f2-)
         if [ "$value2" ]; then
                 echo "$value2";
                 return ;
