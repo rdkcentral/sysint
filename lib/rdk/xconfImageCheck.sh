@@ -9,7 +9,7 @@
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
 #
-# http://www.apache.org/licenses/LICENSE-2.0
+# http://www.apache.org/licenses/LICENSE-2.0xconfImageCheck.sh
 #
 # Unless required by applicable law or agreed to in writing, software
 # distributed under the License is distributed on an "AS IS" BASIS,
@@ -73,10 +73,14 @@ RETRY_SHORT_DELAY_XCONF=10
 RETRY_COUNT=3
 CB_RETRY_COUNT=1
 
+## Private root-owned 0700 directory for curl response files
+# Changes added by Asha # rdkcentral-sysint_Medium_011
+XCONF_TMP_DIR="/tmp/.xconf_thunder_tmp"
+rm -rf "$XCONF_TMP_DIR" && mkdir -m 700 "$XCONF_TMP_DIR" || exit 1
 ## File to save curl/wget response
-FILENAME="/tmp/xconf_response_thunder.txt"
+FILENAME="$XCONF_TMP_DIR/xconf_response_thunder.txt"
 ## File to save http code and curl progress
-HTTP_CODE="/tmp/xconf_httpcode_thunder.txt"
+HTTP_CODE="$XCONF_TMP_DIR/xconf_httpcode_thunder.txt"
 ## Red State file
 stateRedSprtFile="/lib/rdk/stateRedRecovery.sh"
 redflagset=0
@@ -111,16 +115,25 @@ TLS="--tlsv1.2"
 TLSRet=""
 curl_result=1
 
-DIRECT_BLOCK_FILENAME="/tmp/.lastdirectfail_cdl_thunder"
-CB_BLOCK_FILENAME="/tmp/.lastcodebigfail_cdl_thunder"
+# Changes added by Asha # rdkcentral-sysint_Low_025
+BLOCK_STATE_DIR="/opt/.xconf_block_state"
+if [ -L "$BLOCK_STATE_DIR" ] || { [ -e "$BLOCK_STATE_DIR" ] && [ "$(stat -c %u "$BLOCK_STATE_DIR")" != "0" ]; }; then
+    rm -rf "$BLOCK_STATE_DIR"
+fi
+mkdir -p "$BLOCK_STATE_DIR" && chmod 700 "$BLOCK_STATE_DIR" || exit 1
+DIRECT_BLOCK_FILENAME="$BLOCK_STATE_DIR/lastdirectfail_cdl_thunder"
+CB_BLOCK_FILENAME="$BLOCK_STATE_DIR/lastcodebigfail_cdl_thunder"
 
 EnableOCSPStapling="/tmp/.EnableOCSPStapling"
 EnableOCSP="/tmp/.EnableOCSPCA"
 
+# Changes removed and added by Asha # rdkcentral-sysint_High_027
 DEVXCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfDEVUrl 2>&1)
-if [ -z "$DEVXCONF_URL" ]; then
-    DEVXCONF_URL="$DEVXCONFDEFAULT"
-fi
+devHost=${DEVXCONFDEFAULT#https://}; devHost=${devHost%%/*}
+case "$DEVXCONF_URL" in
+    https://"$devHost"/*|https://"$devHost") ;;
+    *) DEVXCONF_URL="$DEVXCONFDEFAULT" ;;
+esac
 
 XCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfUrl 2>&1)
 if [ -z "$XCONF_URL" ]; then
@@ -141,8 +154,22 @@ isStateRedSupported()
 
 LOGMILESTONE_BIN="/usr/bin/rdkLogMileStone"
 
-if [ "$WHOAMI_SUPPORT" == "true" ]; then
+# Changes added by Asha # rdkcentral-sysint_High_015
+if [ "$WHOAMI_SUPPORT" = "true" ]; then
     osClass=$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.OsClass 2>&1)
+
+    case "$osClass" in
+        ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
+            logger -t xconfImageCheck "ERROR: Invalid osClass"
+            osClass=""
+            ;;
+        *)
+            if [ "${#osClass}" -gt 16 ]; then
+                logger -t xconfImageCheck "ERROR: Invalid osClass"
+                osClass=""
+            fi
+            ;;
+    esac
 fi
 
 if [ -z $LOG_PATH ]; then
@@ -179,10 +206,17 @@ fi
 DisableForcedHttps=`tr181Set Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.EnableHttpCDL.Enable 2>&1 > /dev/null`
 echo "`Timestamp` RFC value for enabling HTTP download is : $DisableForcedHttps"
 
+# Changes added by Asha # rdkcentral-sysint_Low_025
+isRootOwnedFile()
+{
+    [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1")" = "0" ]
+}
+
 IsDirectBlocked()
 {
     directret=0
-    if [ -f $DIRECT_BLOCK_FILENAME ]; then
+    # Changes added by Asha # rdkcentral-sysint_Low_025
+    if isRootOwnedFile $DIRECT_BLOCK_FILENAME; then
         modtime=$(($(date +%s) - $(date +%s -r $DIRECT_BLOCK_FILENAME)))
         remtime=$((($DIRECT_BLOCK_TIME/3600) - ($modtime/3600)))
         if [ "$modtime" -le "$DIRECT_BLOCK_TIME" ]; then
@@ -199,7 +233,8 @@ IsDirectBlocked()
 IsCodeBigBlocked()
 {
     codebigret=0
-    if [ -f $CB_BLOCK_FILENAME ]; then
+    # Changes added by Asha # rdkcentral-sysint_Low_025
+    if isRootOwnedFile $CB_BLOCK_FILENAME; then
         modtime=$(($(date +%s) - $(date +%s -r $CB_BLOCK_FILENAME)))
         cbremtime=$((($CB_BLOCK_TIME/60) - ($modtime/60)))
         if [ "$modtime" -le "$CB_BLOCK_TIME" ]; then
@@ -284,19 +319,37 @@ updateDownloadUrl()
 {
     DownloadUrlFile="/tmp/.xconfssrdownloadurl"
 
-    if [ -f "$1" ]; then
-        FILENAME=$1
-        cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' $FILENAME | sed 's/"firmwareLocation":"//')
+    # Changes added by Asha # rdkcentral-sysint_High_030
+    if [ -e "$1" ] || [ -L "$1" ]; then
+        if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = "0" ]; then
+            FILENAME=$1
+            cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' "$FILENAME" | sed 's/"firmwareLocation":"//')
+        else
+            echo "`Timestamp` Untrusted response file $1, ignoring"
+            return 1
+        fi
     else
         cloudFWLocation="$1"
     fi
-
-    if [ -f "$DownloadUrlFile" ]; then
-         echo "`Timestamp` $DownloadUrlFile already exists with `cat $DownloadUrlFile`"
-    else
-        echo "`Timestamp` Creating $DownloadUrlFile with $cloudFWLocation"
-        echo "$cloudFWLocation" > $DownloadUrlFile
-    fi
+ # Changes added by Asha # rdkcentral-sysint_High_032
+   if [ -L "$DownloadUrlFile" ]; then
+      echo "`Timestamp` $DownloadUrlFile is a symlink, refusing"
+      return 1
+   fi
+   # Changes added by Asha # rdkcentral-sysint_Medium_005
+   rm -f "$DownloadUrlFile"
+   case "$cloudFWLocation" in
+          https://*[!A-Za-z0-9._~:/?#@!%+=,\&-]*|https://) return 1 ;;
+          https://*) ;;
+          404) ;;
+          *) return 1 ;;
+      esac
+	  # Changes added by Asha # rdkcentral-sysint_Medium_004
+      fwHost=${cloudFWLocation#https://}; fwHost=${fwHost%%[/?#]*}
+      case "$fwHost" in "${XCONFDEFAULT#https://}"|"${DEVXCONFDEFAULT#https://}") ;; *) return 1 ;; esac
+      echo "`Timestamp` Creating $DownloadUrlFile"
+      tmpFile=$(mktemp "$DownloadUrlFile.XXXXXX") || return 1
+      printf '%s\n' "$cloudFWLocation" > "$tmpFile" && mv -f "$tmpFile" "$DownloadUrlFile" || { rm -f "$tmpFile"; return 1; }
 }
 
 ## get Server URL
@@ -305,13 +358,16 @@ getServURL()
     buildType=$(getBuildType)
 
     if [ $redflagset -eq 1 ]; then
-        if [ -f $PERSISTENT_PATH/stateredrecovry.conf ] && [ $buildType != "prod" ] ; then
+        # Changes added by Asha # rdkcentral-sysint_Low_008
+        if [ -f $PERSISTENT_PATH/stateredrecovry.conf ] && [ ! -L $PERSISTENT_PATH/stateredrecovry.conf ] && [ "$(stat -c %u $PERSISTENT_PATH/stateredrecovry.conf 2>/dev/null)" = "0" ] && [ $buildType != "prod" ] ; then
             urlString=`grep -v '^[[:space:]]*#' $PERSISTENT_PATH/stateredrecovry.conf`
             if [ $? -ne 0 ]; then
                 urlString=""
             else
-                echo $urlString
-                return
+                case "$urlString" in
+                    https://*) echo $urlString; return ;;
+                    *) echo "`Timestamp` Rejected recovery URL, using default" ;;
+                esac
             fi
         fi
         CLOUD_URL=`tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.XconfRecoveryUrl 2>&1 > /dev/null`
@@ -376,6 +432,11 @@ checkAndPopulateStateRedDetails()
 sendTLSCodebigRequest()
 {
     TLSRet=1
+    # Changes added by Asha # rdkcentral-sysint_Medium_011
+    if [ -L "$FILENAME" ] || [ -L "$HTTP_CODE" ]; then
+        echo "`Timestamp` $FILENAME or $HTTP_CODE is a symlink, refusing"
+        return 1
+    fi
     echo "000" > $HTTP_CODE     # provide a default value in $HTTP_CODE
 
     if [ "$1" == "XCONF" ]; then
@@ -488,8 +549,13 @@ createJsonString () {
     else
         ACTIVATE_FLAG='&activationInProgress=true'
     fi
-    MFR_NAME=`sh $RDK_PATH/getDeviceDetails.sh read manufacturer`
-    #Included additionalFwVerInfo and partnerId
+	 # Changes added by Asha # rdkcentral-sysint_High_033
+	  MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
+      case "$MFR_NAME" in
+          ""|*[!A-Za-z0-9_\ -]*) MFR_NAME="" ;;
+      esac
+        [ "${#MFR_NAME}" -le 32 ] || MFR_NAME=""
+
     if [ "$(getModel)" = "RPI" ]; then
       JSONSTR='eStbMac='$(getEstbMacAddress)'&firmwareVersion='$(getFWVersion)'&env='$(getBuildType)'&model='$BOX_MODEL'&localtime='$(getLocalTime)'&timezone='EST05EDT''$CAPABILITIES''
     else
@@ -540,18 +606,16 @@ sendXCONFCodebigRequest () {
             echo ADDITIONAL_FW_VER_INFO: $pdriFwVerInfo$remoteInfo
             t2ValNotify "RCU_FWver_split" "$pdriFwVerInfo$remoteInfo"
         fi
-        SIGN_CMD="GetServiceUrl $request_type \"$JSONSTR\""
-        eval $SIGN_CMD > /tmp/.signedRequest
-        if [ -s /tmp/.signedRequest ]
-        then
+		# Changes added by Asha # rdkcentral-sysint_High_017
+        CB_SIGNED_REQUEST=$(GetServiceUrl "$request_type" "$JSONSTR")
+        if [ -n "$CB_SIGNED_REQUEST" ]; then
+        
             echo "GetServiceUrl success"
         else
             echo "GetServiceUrl failed"
             exit 1
         fi
-        CB_SIGNED_REQUEST=`cat /tmp/.signedRequest`
-        rm -f /tmp/.signedRequest
-
+       # Changes removed by Asha # rdkcentral-sysint_High_017
         sendTLSCodebigRequest "XCONF" 
         curl_result=$TLSRet
         http_code=$(awk -F\" '{print $1}' $HTTP_CODE)
@@ -795,4 +859,5 @@ do
 
     retryCount=$((retryCount + 1))
 done
+
 
