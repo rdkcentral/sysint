@@ -117,8 +117,8 @@ CB_BLOCK_FILENAME="/tmp/.lastcodebigfail_cdl_thunder"
 EnableOCSPStapling="/tmp/.EnableOCSPStapling"
 EnableOCSP="/tmp/.EnableOCSPCA"
 
+# Changes added by Asha rdkcentral-sysint_High_027
 DEVXCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfDEVUrl 2>&1)
-#Removed and added by Asha rdkcentral-sysint_High_027
 devHost=${DEVXCONFDEFAULT#https://}; devHost=${devHost%%/*}
 case "$DEVXCONF_URL" in
     https://"$devHost"/*|https://"$devHost") ;;
@@ -144,9 +144,10 @@ isStateRedSupported()
 
 LOGMILESTONE_BIN="/usr/bin/rdkLogMileStone"
 
-if [ "$WHOAMI_SUPPORT" == "true" ]; then
+# Changes added by Asha # rdkcentral-sysint_High_015
+if [ "$WHOAMI_SUPPORT" = "true" ]; then
     osClass=$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.OsClass 2>&1)
-    #Added by Asha rdkcentral-sysint_High_015
+
     case "$osClass" in
         ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
             logger -t xconfImageCheck "ERROR: Invalid osClass"
@@ -159,7 +160,6 @@ if [ "$WHOAMI_SUPPORT" == "true" ]; then
             fi
             ;;
     esac
-
 fi
 
 if [ -z $LOG_PATH ]; then
@@ -273,6 +273,7 @@ getSerialNumber()
     serNum=`sh $RDK_PATH/serialNumber.sh`
     echo $serNum
 }
+
 # identifies whether it is a VBN or PROD build
 getBuildType()
 {
@@ -300,32 +301,20 @@ updateDownloadUrl()
 {
     DownloadUrlFile="/tmp/.xconfssrdownloadurl"
 
-    # Added by Asha rdkcentral-sysint_High_030
-    if [ -e "$1" ] || [ -L "$1" ]; then
-        if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1" 2>/dev/null)" = "0" ]; then
-            FILENAME=$1
-            cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' "$FILENAME" | sed 's/"firmwareLocation":"//')
-        else
-            echo "`Timestamp` Untrusted response file $1, ignoring"
-            return 1
-        fi
+    if [ -f "$1" ]; then
+        FILENAME=$1
+        cloudFWLocation=$(grep -o '"firmwareLocation":"[^"]*' $FILENAME | sed 's/"firmwareLocation":"//')
     else
         cloudFWLocation="$1"
     fi
- # Added by Asha rdkcentral-sysint_High_032
-   if [ -L "$DownloadUrlFile" ]; then
-      echo "`Timestamp` $DownloadUrlFile is a symlink, refusing"
-      return 1
-   fi
-   # Added by Asha rdkcentral-sysint_Medium_005
-   rm -f "$DownloadUrlFile"
-   case "$cloudFWLocation" in
-	  https://*[!A-Za-z0-9._~:/?#@!%+=,\&-]*|https://) return 1 ;;
-          https://*) ;;
-	  404) ;;
-          *) return 1 ;;
-      esac
-	  #Added by Asha rdkcentral-sysint_Medium_004
+
+    if [ -f "$DownloadUrlFile" ]; then
+         echo "`Timestamp` $DownloadUrlFile already exists with `cat $DownloadUrlFile`"
+    else
+        echo "`Timestamp` Creating $DownloadUrlFile with $cloudFWLocation"
+        echo "$cloudFWLocation" > $DownloadUrlFile
+    fi
+     # Changes added by Asha # rdkcentral-sysint_Medium_004
       fwHost=${cloudFWLocation#https://}; fwHost=${fwHost%%[/?#]*}
       case "$fwHost" in "${XCONFDEFAULT#https://}"|"${DEVXCONFDEFAULT#https://}") ;; *) return 1 ;; esac
       echo "`Timestamp` Creating $DownloadUrlFile"
@@ -338,16 +327,20 @@ getServURL()
 {
     buildType=$(getBuildType)
 
-    if [ $redflagset -eq 1 ]; then
-        if [ -f $PERSISTENT_PATH/stateredrecovry.conf ] && [ $buildType != "prod" ] ; then
+         if [ $redflagset -eq 1 ]; then
+        # Changes added by Asha # rdkcentral-sysint_Low_008
+        if [ -f $PERSISTENT_PATH/stateredrecovry.conf ] && [ ! -L $PERSISTENT_PATH/stateredrecovry.conf ] && [ "$(stat -c %u $PERSISTENT_PATH/stateredrecovry.conf 2>/dev/null)" = "0" ] && [ $buildType != "prod" ] ; then
             urlString=`grep -v '^[[:space:]]*#' $PERSISTENT_PATH/stateredrecovry.conf`
             if [ $? -ne 0 ]; then
                 urlString=""
             else
-                echo $urlString
-                return
+                case "$urlString" in
+                    https://*) echo $urlString; return ;;
+                    *) echo "`Timestamp` Rejected recovery URL, using default" ;;
+                esac
             fi
         fi
+
         CLOUD_URL=`tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.XconfRecoveryUrl 2>&1 > /dev/null`
         echo $CLOUD_URL
         return
@@ -522,10 +515,10 @@ createJsonString () {
     else
         ACTIVATE_FLAG='&activationInProgress=true'
     fi
-     #Added by Asha rdkcentral-sysint_High_033
-      MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
+     # Changes added by Asha # rdkcentral-sysint_High_033
+	  MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
       case "$MFR_NAME" in
-          ""|*[!A-Za-z0-9_\ -]*) MFR_NAME=""
+          ""|*[!A-Za-z0-9_\ -]*) MFR_NAME="" ;;
       esac
         [ "${#MFR_NAME}" -le 32 ] || MFR_NAME=""
 
@@ -580,15 +573,18 @@ sendXCONFCodebigRequest () {
             echo ADDITIONAL_FW_VER_INFO: $pdriFwVerInfo$remoteInfo
             t2ValNotify "RCU_FWver_split" "$pdriFwVerInfo$remoteInfo"
         fi
-	#Added by Asha   rdkcentral-sysint_High_017
-        CB_SIGNED_REQUEST=$(GetServiceUrl "$request_type" "$JSONSTR")
-        if [ -n "$CB_SIGNED_REQUEST" ]; then
-
+        SIGN_CMD="GetServiceUrl $request_type \"$JSONSTR\""
+        eval $SIGN_CMD > /tmp/.signedRequest
+        if [ -s /tmp/.signedRequest ]
+        then
             echo "GetServiceUrl success"
         else
             echo "GetServiceUrl failed"
             exit 1
         fi
+        CB_SIGNED_REQUEST=`cat /tmp/.signedRequest`
+        rm -f /tmp/.signedRequest
+
         sendTLSCodebigRequest "XCONF" 
         curl_result=$TLSRet
         http_code=$(awk -F\" '{print $1}' $HTTP_CODE)

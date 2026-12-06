@@ -45,8 +45,26 @@ ret=1
 if [ "$DEVICE_TYPE" == "mediaclient" ]; then
     if [ -f /usr/bin/FlashApp ];then
         # Flashing the image
-            echo "/usr/bin/FlashApp $DOWNLOAD_LOCATION $UPGRADE_FILE"
-            /usr/bin/FlashApp $DOWNLOAD_LOCATION $UPGRADE_FILE
+            # Changes added by Asha # rdkcentral-sysint_Medium_053  here opt dir an example for flash src dir
+            FLASH_SRC_DIR="/opt"
+            case "$UPGRADE_FILE" in
+                */*|.|..|"") echo "Invalid image file name"; exit -2;;
+            esac
+            # Changes added by Asha # rdkcentral-sysint_Low_012
+            case "$DOWNLOAD_LOCATION$UPGRADE_FILE" in
+                *[[:space:]]*) echo "Whitespace not allowed in image path"; exit -2;;
+            esac
+            DOWNLOAD_REAL=$(cd "$DOWNLOAD_LOCATION" 2>/dev/null && pwd -P)
+            case "$DOWNLOAD_REAL" in
+                "$FLASH_SRC_DIR"|"$FLASH_SRC_DIR"/*) ;;
+                *) echo "Image location not allowed: $DOWNLOAD_LOCATION"; exit -2;;
+            esac
+            IMAGE_PATH="$DOWNLOAD_REAL/$UPGRADE_FILE"
+            if [ ! -f "$IMAGE_PATH" ] || [ -L "$IMAGE_PATH" ] || [ "$(stat -c %u "$IMAGE_PATH")" != "0" ]; then
+                echo "Image file not trusted: $IMAGE_PATH"; exit -2
+            fi
+            echo "/usr/bin/FlashApp $DOWNLOAD_REAL $UPGRADE_FILE"
+            /usr/bin/FlashApp "$DOWNLOAD_REAL" "$UPGRADE_FILE"
             ret=$?
     else
         echo "FlashApp Utility is missing"
