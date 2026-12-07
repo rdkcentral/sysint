@@ -19,6 +19,11 @@
 ##############################################################################
 
 if [ "x$1" = "xsystimeset" ]; then
+	# /tmp is world-writable: only trust the trigger flag if root created it
+	if [ -L /tmp/systimeset ] || [ "$(stat -c %u /tmp/systimeset 2>/dev/null)" != "0" ]; then
+		echo "Ignoring systimeset trigger not owned by root"
+		exit 0
+	fi
 	/usr/bin/dbus-send --system --type=signal --dest=org.Systime /org/Systime org.Systime.TimeSet \
     		string:"System time has been set to LKG or BUILD"
 elif [ "x$1" = "xntpsyncset" ]; then
