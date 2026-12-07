@@ -19,11 +19,13 @@
 
 [Unit]
 Description=NTP event 
-ConditionPathExists=/run/systemd/timesync/synchronized
+ConditionPathExists=/tmp/clock-event
 
 [Service]
 Type=oneshot
+# /tmp is world-writable: only act on a regular, non-symlink marker owned by root
+ExecCondition=/bin/sh -c 'f=/tmp/clock-event; [ -f "$f" ] && [ ! -L "$f" ] && [ "$(stat -c %%u "$f")" = 0 ]'
 Environment="EVENT_NAME=NTPReceivedEvent"
 Environment="EVENT_VALUE=1"
-ExecStartPre= /bin/sh -c 'if [ ! -f /tmp/stt_received ];then /bin/touch /tmp/stt_received; if [ -f /usr/bin/rdkLogMileStone ];then /usr/bin/rdkLogMileStone "CONNECT_TO_NTP_SERVER"; fi; fi'
+ExecStartPre= /bin/sh -c 'if [ ! -e /tmp/stt_received ] && [ ! -L /tmp/stt_received ];then /bin/touch /tmp/stt_received; if [ -f /usr/bin/rdkLogMileStone ];then /usr/bin/rdkLogMileStone "CONNECT_TO_NTP_SERVER"; fi; fi'
 ExecStart=/usr/bin/IARM_event_sender $EVENT_NAME $EVENT_VALUE
