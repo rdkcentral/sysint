@@ -135,7 +135,7 @@ if [ -f /etc/systemd/timesyncd.conf ];then
                # Update the timesyncd configuration with URL
                ntpLog "Update the timesyncd configuration with URL updateHostname=$updateHostname defaultHostName=$defaultHostName2"
 
-               tmpConf=$(mktemp "$tmpConf".XXXXXX) || exit 1
+               tmpConf=$(mktemp /tmp/timesyncd.conf.XXXXXX) || exit 1
                cp /etc/systemd/timesyncd.conf "$tmpConf"
                sed -i "s/^NTP=.*/NTP=/g" "$tmpConf"
                sed -i "s/^NTP=/NTP=$updateHostname $defaultHostName2/" "$tmpConf"
