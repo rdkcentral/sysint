@@ -28,11 +28,15 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
      . /lib/rdk/utils.sh
 fi
 if [ -f /etc/mount-utils/getConfigFile.sh ];then
-      mkdir -p /tmp/.dropbear
+      DROPBEAR_DIR="/run/dropbear"
+      if [ -L "$DROPBEAR_DIR" ] || ! mkdir -p "$DROPBEAR_DIR" 2>/dev/null || ! chmod 700 "$DROPBEAR_DIR" 2>/dev/null; then
+          echo "Failed to create secure $DROPBEAR_DIR directory"
+          exit 1
+      fi
       . /etc/mount-utils/getConfigFile.sh
 
-      DROPBEAR_PARAMS_1="/tmp/.dropbear/dropcfg1"
-      DROPBEAR_PARAMS_2="/tmp/.dropbear/dropcfg2"
+      DROPBEAR_PARAMS_1="$DROPBEAR_DIR/dropcfg1"
+      DROPBEAR_PARAMS_2="$DROPBEAR_DIR/dropcfg2"
 
       getConfigFile $DROPBEAR_PARAMS_1
 
@@ -49,34 +53,69 @@ if [ -f /etc/mount-utils/getConfigFile.sh ];then
       fi
 fi
 WAREHOUSE_ENV="$RAMDISK_PATH/warehouse_mode_active"
-if [ -f /tmp/SSH.pid ]
-then
-   if [ -d /proc/$(cat /tmp/SSH.pid) ]
-   then
-      echo "An instance of startSSH.sh is already running !!! Exiting !!!"
-      exit 0
-   fi
+PID_FILE="/run/start_ssh.pid"
+if ! mkdir -p /run 2>/dev/null; then
+    echo "Failed to create /run directory"
+    exit 1
 fi
+if [ -f "$PID_FILE" ]; then
+    if read -r _pid < "$PID_FILE" 2>/dev/null && [ -n "$_pid" ] && [ -d "/proc/$_pid" ]; then
+        echo "An instance of start_ssh.sh is already running !!! Exiting !!!"
+        exit 0
+    fi
+fi
+rm -f "$PID_FILE"
+if ! ( umask 077; set -C; : > "$PID_FILE" ) 2>/dev/null || [ ! -O "$PID_FILE" ] || [ -L "$PID_FILE" ]; then
+    echo "Failed to create PID file securely"
+    exit 1
+fi
+echo $$ > "$PID_FILE"
+trap 'rm -f "$PID_FILE"' EXIT
 
-echo $$ > /tmp/SSH.pid
+is_ipv4()
+{
+    case "$1" in
+        ''|*[!0-9.]*) return 1 ;;
+    esac
+    return 0
+}
+
+is_ipv6()
+{
+    case "$1" in
+        ''|*[!0-9A-Fa-f:]*) return 1 ;;
+    esac
+    return 0
+}
 
 ipAddress=""
 checkForInterface()
 {
    interface=$1
+   # Callers use these variables; never let unvalidated file content leak out
+   ipv6address=""
+   ipv4address=""
    if [ -f /tmp/.ipv6$interface ]; then
-       echo "Reading IPv6 address for $interface"
-       ipv6address=`cat /tmp/.ipv6$interface`
+       if read -r ipv6address < "/tmp/.ipv6$interface" 2>/dev/null && is_ipv6 "$ipv6address"; then
+           echo "Reading IPv6 address for $interface"
+       else
+           ipv6address=""
+       fi
    fi
    if [ -f /tmp/.ipv4$interface ]; then
-       echo "Reading IPv4 address for $interface"
-       ipv4address=`cat /tmp/.ipv4$interface`
+       if read -r ipv4address < "/tmp/.ipv4$interface" 2>/dev/null && is_ipv4 "$ipv4address"; then
+           echo "Reading IPv4 address for $interface"
+       else
+           ipv4address=""
+       fi
    fi
 }
 
 USE_DEVKEYS="-f authorized_keys_dev"
-DEVICETYPE=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Identity.DeviceType 2>&1)
-if [ "$BUILD_TYPE" = "prod" ] && [ "$DEVICETYPE" = "PROD" ]; then
+DEVICETYPE=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Identity.DeviceType 2>/dev/null)
+if [ "$BUILD_TYPE" = "prod" ]; then
+    USE_DEVKEYS=""
+elif [ "$DEVICETYPE" = "PROD" ]; then
     USE_DEVKEYS=""
 fi
 
@@ -108,22 +147,15 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
       do
            if [ "$WIFI_INTERFACE" ] && [ ! "$ipAddress" ];then
                  checkForInterface "$WIFI_INTERFACE"
-                 ipAddress+=" "
-                 ipAddress+=$ipv6address
-                 ipAddress+=" "
-                 ipAddress+=$ipv4address
+                 ipAddress="$ipAddress $ipv6address $ipv4address"
            fi
            Interface=`getMoCAInterface`
            checkForInterface "$Interface"
-           ipAddress+=" "
-           ipAddress+=$ipv6address
-           ipAddress+=" "
-           ipAddress+=$ipv4address
+           ipAddress="$ipAddress $ipv6address $ipv4address"
            break
 
            if [ "$isMOCASSHEnable" = "true" ];then
-               ipAddress+=" "
-               ipAddress+=`ifconfig $MOCA_INTERFACE |grep 169.254.* |tr -s ' '| cut -d ' ' -f3 | sed -e 's/addr://g'`
+               ipAddress="$ipAddress `ifconfig $MOCA_INTERFACE |grep 169.254.* |tr -s ' '| cut -d ' ' -f3 | sed -e 's/addr://g'`"
            fi
            sleep 5
      done
@@ -132,7 +164,9 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
      IP_ADDRESS_PARAM=""
      for i in $ipAddress;
      do
-          IP_ADDRESS_PARAM+="-p $i:22 "
+          if is_ipv4 "$i" || is_ipv6 "$i"; then
+              IP_ADDRESS_PARAM="$IP_ADDRESS_PARAM -p $i:22"
+          fi
      done
      if [ -e /sbin/dropbear ] || [ -e /usr/sbin/dropbear ] ; then
           if [ -f /etc/os-release ];then
@@ -152,9 +186,13 @@ fi
 startDropbear()
 {
      ipAddress=$1
+     if ! is_ipv4 "$ipAddress" && ! is_ipv6 "$ipAddress"; then
+         echo "Invalid IP address: $ipAddress"
+         return 1
+     fi
      echo --------- $interface got an ip $ipAddress starting dropbear service ---------
      if [ -f /etc/os-release ];then
-          /bin/systemctl set-environment IP_ADDRESS=$ipAddress
+          /bin/systemctl set-environment IP_ADDRESS="$ipAddress"
           if [ "$COMMUNITY_BUILDS" = "true" ]; then
                 /bin/systemctl set-environment DROPBEAR_PARAMS="-r $DROPBEAR_PARAMS"
           else

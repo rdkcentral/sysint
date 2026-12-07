@@ -21,12 +21,21 @@
 . /etc/include.properties
 . /etc/device.properties
 
-FKPS_BROKER_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.FkpsBrokerUrl 2>&1)
+is_https_url()
+{
+    case "$1" in
+        https://*[!A-Za-z0-9._:/-]*) return 1 ;;
+        https://?*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+FKPS_BROKER_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.FkpsBrokerUrl 2>/dev/null)
 if [ -z "$FKPS_BROKER_URL" ]; then
     FKPS_BROKER_URL="$FKPS_BROKER_DEFAULT"
 fi
 
-FKPS_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.FkpsUrl 2>&1)
+FKPS_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.FkpsUrl 2>/dev/null)
 if [ -z "$FKPS_URL" ]; then
     FKPS_URL="$FKPS_DEFAULT"
 fi
@@ -40,8 +49,8 @@ getFKPSBURL()
     # if configuration file exists and build type is not production
     # then read URL from configuration file
     if [ -f $PERSISTENT_PATH/fkpsb.conf ] && [ "$BUILD_TYPE" != "prod" ] ; then
-        urlString=`grep -v '^[[:space:]]*#' $PERSISTENT_PATH/fkpsb.conf`
-        if [ -n "$urlString" ] ; then
+        urlString=$(head -n1 "$PERSISTENT_PATH/fkpsb.conf" 2>/dev/null | grep -v '^[[:space:]]*#')
+        if [ -n "$urlString" ] && is_https_url "$urlString" ; then
             result=${urlString}
         fi
     fi
@@ -59,8 +68,8 @@ getFKPSURL()
     # if configuration file exists and build type is not production
     # then read URL from configuration file
     if [ -f $PERSISTENT_PATH/fkps.conf ] && [ "$BUILD_TYPE" != "prod" ] ; then
-        urlString=`grep -v '^[[:space:]]*#' $PERSISTENT_PATH/fkps.conf`
-        if [ -n "$urlString" ] ; then
+        urlString=$(head -n1 "$PERSISTENT_PATH/fkps.conf" 2>/dev/null | grep -v '^[[:space:]]*#')
+        if [ -n "$urlString" ] && is_https_url "$urlString" ; then
             result=${urlString}
         fi
     fi
