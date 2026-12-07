@@ -135,16 +135,17 @@ if [ -f /etc/systemd/timesyncd.conf ];then
                # Update the timesyncd configuration with URL
                ntpLog "Update the timesyncd configuration with URL updateHostname=$updateHostname defaultHostName=$defaultHostName2"
 
-               cp /etc/systemd/timesyncd.conf /tmp/timesyncd.conf
-               sed -i "s/^NTP=.*/NTP=/g" /tmp/timesyncd.conf
-               sed -i "s/^NTP=/NTP=$updateHostname $defaultHostName2/" /tmp/timesyncd.conf
+               tmpConf=$(mktemp "$tmpConf".XXXXXX) || exit 1
+               cp /etc/systemd/timesyncd.conf "$tmpConf"
+               sed -i "s/^NTP=.*/NTP=/g" "$tmpConf"
+               sed -i "s/^NTP=/NTP=$updateHostname $defaultHostName2/" "$tmpConf"
                systemd_ver=`systemctl --version | grep systemd | awk '{print $2}'`
            if [ "$systemd_ver" -ge 248 ]; then
 		   # For systemd version >= 248, add the ConnectionRetrySec parameter
-		   echo "ConnectionRetrySec=5" >> /tmp/timesyncd.conf
+		   echo "ConnectionRetrySec=5" >> "$tmpConf"
 	       fi
-	       cat /tmp/timesyncd.conf > /etc/systemd/timesyncd.conf
-               rm -rf /tmp/timesyncd.conf
+	       cat "$tmpConf" > /etc/systemd/timesyncd.conf
+               rm -f "$tmpConf"
            else
                ntpLog "No new Hostnames found to update /etc/systemd/timesyncd.conf"
            fi
