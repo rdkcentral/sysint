@@ -93,6 +93,7 @@ is_ipv6()
 }
 
 ipAddress=""
+addrRejected=0
 checkForInterface()
 {
    interface=$1
@@ -100,17 +101,20 @@ checkForInterface()
    ipv6address=""
    ipv4address=""
    if [ -f /tmp/.ipv6$interface ]; then
-       if read -r ipv6address < "/tmp/.ipv6$interface" 2>/dev/null && is_ipv6 "$ipv6address"; then
+       # read returns failure at EOF without a trailing newline but still sets the variable
+       if { read -r ipv6address < "/tmp/.ipv6$interface" || [ -n "$ipv6address" ]; } 2>/dev/null && is_ipv6 "$ipv6address"; then
            echo "Reading IPv6 address for $interface"
        else
            ipv6address=""
+           addrRejected=1
        fi
    fi
    if [ -f /tmp/.ipv4$interface ]; then
-       if read -r ipv4address < "/tmp/.ipv4$interface" 2>/dev/null && is_ipv4 "$ipv4address"; then
+       if { read -r ipv4address < "/tmp/.ipv4$interface" || [ -n "$ipv4address" ]; } 2>/dev/null && is_ipv4 "$ipv4address"; then
            echo "Reading IPv4 address for $interface"
        else
            ipv4address=""
+           addrRejected=1
        fi
    fi
 }
@@ -172,6 +176,11 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
               IP_ADDRESS_PARAM="$IP_ADDRESS_PARAM -p $i:22"
           fi
      done
+     if [ -z "$IP_ADDRESS_PARAM" ] && [ "$addrRejected" = "1" ]; then
+         # An empty list would make dropbear listen on every interface
+         echo "No valid IP address to bind dropbear to, not starting"
+         exit 1
+     fi
      if [ -e /sbin/dropbear ] || [ -e /usr/sbin/dropbear ] ; then
           if [ -f /etc/os-release ];then
                 if [ "$COMMUNITY_BUILDS" = "true" ]; then

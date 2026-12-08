@@ -49,7 +49,7 @@ getFKPSBURL()
     # if configuration file exists and build type is not production
     # then read URL from configuration file
     if [ -f $PERSISTENT_PATH/fkpsb.conf ] && [ "$BUILD_TYPE" != "prod" ] ; then
-        urlString=$(head -n1 "$PERSISTENT_PATH/fkpsb.conf" 2>/dev/null | grep -v '^[[:space:]]*#')
+        urlString=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$PERSISTENT_PATH/fkpsb.conf" 2>/dev/null | head -n1)
         if [ -n "$urlString" ] && is_https_url "$urlString" ; then
             result=${urlString}
         fi
@@ -68,7 +68,7 @@ getFKPSURL()
     # if configuration file exists and build type is not production
     # then read URL from configuration file
     if [ -f $PERSISTENT_PATH/fkps.conf ] && [ "$BUILD_TYPE" != "prod" ] ; then
-        urlString=$(head -n1 "$PERSISTENT_PATH/fkps.conf" 2>/dev/null | grep -v '^[[:space:]]*#')
+        urlString=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$PERSISTENT_PATH/fkps.conf" 2>/dev/null | head -n1)
         if [ -n "$urlString" ] && is_https_url "$urlString" ; then
             result=${urlString}
         fi

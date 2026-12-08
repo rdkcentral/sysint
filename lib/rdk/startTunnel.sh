@@ -39,7 +39,7 @@ kill_rssh()
 {
     _pidfile=$1
     [ -f "$_pidfile" ] && [ ! -L "$_pidfile" ] && [ -O "$_pidfile" ] || return 1
-    read -r _pid < "$_pidfile" 2>/dev/null
+    { read -r _pid < "$_pidfile" || [ -n "$_pid" ]; } 2>/dev/null
     is_pid "$_pid" || return 1
     case "$(cat "/proc/$_pid/comm" 2>/dev/null)" in
         ssh|dbclient|dropbear*) kill -9 "$_pid" ;;
@@ -76,7 +76,9 @@ case $oper in
              fi
 
              KEY_FILE=/tmp/webpa-user
-             trap 'rm -f "$KEY_FILE"' EXIT INT TERM
+             trap 'rm -f "$KEY_FILE"' EXIT
+             # A signal must end the script, not just remove the key and carry on
+             trap 'exit 1' INT TERM
              # Create the key file exclusively with mode 600 before GetConfigFile
              # fills it, so it cannot be pre-created, linked or read by others.
              rm -f "$KEY_FILE"

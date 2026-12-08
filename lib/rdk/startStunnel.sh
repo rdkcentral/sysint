@@ -92,24 +92,10 @@ invalid_arg()
     exit 1
 }
 
-# Accepts "<host> -p <port>" (host may be literal 'localhost')
-is_host_port_args()
-{
-    case "$1" in
-        *"$NL"*|*"$CR"*|*"$TAB"*) return 1 ;;
-    esac
-    (
-        set -f
-        # shellcheck disable=SC2086
-        set -- $1
-        [ $# -eq 3 ] && is_host "$1" && [ "$2" = "-p" ] && is_port "$3" 1
-    )
-}
-
 is_port "$LOCAL_PORT" 1024              || invalid_arg "local port"
 is_port "$JUMP_PORT" 1                  || invalid_arg "jump port"
 is_host "$JUMP_FQDN"                    || invalid_arg "jump fqdn"
-is_host "$JUMP_SERVER" || is_ipv6_literal "$JUMP_SERVER" || invalid_arg "jump server"
+is_host_or_ipv6 "$JUMP_SERVER"          || invalid_arg "jump server"
 is_reverse_ssh_args "$REVERSESSHARGS"   || invalid_arg "reverse ssh args"
 [ -z "$SHORTSARGS" ]    || is_host_port_args "$SHORTSARGS"    || invalid_arg "shorts args"
 [ -z "$NONSHORTSARGS" ] || is_host_port_args "$NONSHORTSARGS" || invalid_arg "non-shorts args"
