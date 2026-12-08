@@ -117,13 +117,20 @@ CB_BLOCK_FILENAME="/tmp/.lastcodebigfail_cdl_thunder"
 EnableOCSPStapling="/tmp/.EnableOCSPStapling"
 EnableOCSP="/tmp/.EnableOCSPCA"
 
-# Changes added by Asha rdkcentral-sysint_High_027
+# Changes removed and added by Asha # rdkcentral-sysint_High_027
+#removed and added by Asha # rdkcentral-sysint_High_027
 DEVXCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfDEVUrl 2>&1)
 devHost=${DEVXCONFDEFAULT#https://}; devHost=${devHost%%/*}
 case "$DEVXCONF_URL" in
-    https://"$devHost"/*|https://"$devHost") ;;
-    *) DEVXCONF_URL="$DEVXCONFDEFAULT" ;;
+       https://"$devHost"/*|https://"$devHost")
+       logger -t xconfImageCheck "Accepted DEVXCONF_URL=$DEVXCONF_URL"
+       ;;
+       *)
+       logger -t xconfImageCheck "Rejected DEVXCONF_URL=$DEVXCONF_URL, using default"
+       DEVXCONF_URL="$DEVXCONFDEFAULT"
+       ;;
 esac
+logger -t xconfImageCheck "Final DEVXCONF_URL=$DEVXCONF_URL"
 
 XCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfUrl 2>&1)
 if [ -z "$XCONF_URL" ]; then
@@ -573,7 +580,8 @@ sendXCONFCodebigRequest () {
             echo ADDITIONAL_FW_VER_INFO: $pdriFwVerInfo$remoteInfo
             t2ValNotify "RCU_FWver_split" "$pdriFwVerInfo$remoteInfo"
         fi
-        GetServiceUrl $request_type "$JSONSTR" > /tmp/.signedRequest
+        SIGN_CMD="GetServiceUrl $request_type \"$JSONSTR\""
+        eval $SIGN_CMD > /tmp/.signedRequest
         if [ -s /tmp/.signedRequest ]
         then
             echo "GetServiceUrl success"
