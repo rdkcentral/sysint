@@ -35,22 +35,20 @@ aspath=/opt/www/authService/
 
 getReceiverId()
 {
-    outputR=`sh /lib/rdk/getDeviceId.sh | awk -F',' '{ for (i=1; i<=NF; i++) print $i}'| grep deviceId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
+    outputR=`awk -F',' </tmp/gpid.txt '{ for (i=1; i<=NF; i++) print $i}'| grep deviceId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
     deviceId=`echo "$outputR" | tr '[A-Z]' '[a-z]'`
+    if [ "$deviceId" = "" ]; then
+       if [ -f $aspath/deviceid.dat ]; then
+           deviceId=`cat $aspath/deviceid.dat`
+       elif [ -f $wbpath/wbdevice.dat ]; then
+           deviceId=`cat $wbpath/wbdevice.dat`
+       fi
+    fi
+    # Allowlist applied to the final value, including file fallbacks
     case "$deviceId" in
         *[!A-Za-z0-9._-]*) deviceId="" ;;
     esac
-    if [ "$deviceId" != "" ]; then
-       echo "$deviceId"
-    else
-       if [ -f $aspath/deviceid.dat ]; then
-           cat $aspath/deviceid.dat
-       elif [ -f $wbpath/wbdevice.dat ]; then
-           cat $wbpath/wbdevice.dat
-       else
-           echo ""
-       fi
-    fi
+    echo "$deviceId"
 }
 
 
@@ -68,7 +66,8 @@ getPartnerId()
     fi
     
     # Check for the partner ID
-    output=`sh /lib/rdk/getDeviceId.sh | awk -F',' '{ for (i=1; i<=NF; i++) print $i}'| grep partnerId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
+    sh /lib/rdk/getDeviceId.sh > /tmp/partnerid.txt
+    output=`awk -F',' </tmp/partnerid.txt '{ for (i=1; i<=NF; i++) print $i}'| grep partnerId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
     partnerName=`echo "$output" | tr '[A-Z]' '[a-z]'`
     case "$partnerName" in
         *[!A-Za-z0-9._-]*) partnerName="" ;;
@@ -106,11 +105,8 @@ getPartnerId()
 getExperience()
 {
     # Check for the Experience
-    token=$(WPEFrameworkSecurityUtility | cut -d '"' -f 4)
-    experience=$(curl -H "Authorization: Bearer $token" --header "Content-Type: application/json" -d '{"jsonrpc":"2.0", "id":3, "method":"org.rdk.AuthService.getExperience", "params":{}}' http://127.0.0.1:9998/jsonrpc | cut -d ":" -f4-5 | sed 's/,.*/}/' | awk -F',' '{ for (i=1; i<=NF; i++) print $i}'| grep experience | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g')
-    case "$experience" in
-        *[!A-Za-z0-9._-]*) experience="" ;;
-    esac
+    curl -H "Authorization: Bearer `WPEFrameworkSecurityUtility | cut -d '"' -f 4`" --header "Content-Type: application/json" -d '{"jsonrpc":"2.0", "id":3, "method":"org.rdk.AuthService.getExperience", "params":{}}' http://127.0.0.1:9998/jsonrpc | cut -d ":" -f4-5 | sed 's/,.*/}/' > /tmp/experienceid.txt
+    experience=`awk -F',' </tmp/experienceid.txt '{ for (i=1; i<=NF; i++) print $i}'| grep experience | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
     if [ "$experience" != "" ]; then
        echo "$experience"
     else
