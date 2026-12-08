@@ -309,7 +309,8 @@ if [ -n "$command" ]; then
         esac
 
         targetOwner=$(stat -L -c '%u' "$fdPath" 2>/dev/null)
-        if [ "$targetOwner" = "0" ]; then
+        restrictedUserOwner=$(id -u restricteduser 2>/dev/null)
+        if [ "$targetOwner" = "0" ] || { [ -n "$restrictedUserOwner" ] && [ "$targetOwner" = "$restrictedUserOwner" ]; }; then
             echo "$(/bin/timestamp) " "$fdPath" >> /tmp/disk_cleanup.log
             :> "$fdPath"
         fi

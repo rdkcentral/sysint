@@ -88,7 +88,8 @@ if [ -f "$TELEMETRY_PROFILE_DEFAULT_PATH" ] && [ ! -L "$TELEMETRY_PROFILE_DEFAUL
             alertLog "Empty upload endpoint: $UPLOAD_END_POINT from $TELEMETRY_PROFILE_DEFAULT_PATH"
             exit 1
         fi
-             if [ "$(printf '%s\n' "$UPLOAD_END_POINT" | wc -l)" -ne 1 ] || ! printf '%s\n' "$UPLOAD_END_POINT" | grep -Eq '^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._/-]*)?$'; then
+             if [ "$(printf '%s\n' "$UPLOAD_END_POINT" | wc -l)" -ne 1 ] || ! printf '%s\n' "$UPLOAD_END_POINT" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/&=+-]*)?(\?[A-Za-z0-9._~%/&=+-]*)?$'; then
+
             alertLog "Invalid upload endpoint in $TELEMETRY_PROFILE_DEFAULT_PATH"
             exit 1
         fi
@@ -116,7 +117,7 @@ chmod 600 "$HTTP_DATA_FILENAME" 2>/dev/null
 trap 'rm -f "$HTTP_DATA_FILENAME"' EXIT
 
 jsonEscape() {
-    printf '%s' "$1" | tr '\r\n\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'
+    printf '%s' "$1" | tr '\001-\037' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g'
 }
 
 MSG_DATA_JSON=$(jsonEscape "$MSG_DATA")
