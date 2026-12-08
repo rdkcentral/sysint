@@ -141,9 +141,18 @@ isStateRedSupported()
 
 LOGMILESTONE_BIN="/usr/bin/rdkLogMileStone"
 
-if [ "$WHOAMI_SUPPORT" == "true" ]; then
-    osClass=$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.OsClass 2>&1)
-fi
+case "$osClass" in
+    ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
+        logger -t xconfImageCheck "ERROR: Invalid osClass"
+        osClass=""
+        ;;
+    *)
+        if [ "${#osClass}" -gt 16 ]; then
+            logger -t xconfImageCheck "ERROR: Invalid osClass"
+            osClass=""
+        fi
+        ;;
+esac
 
 if [ -z $LOG_PATH ]; then
     LOG_PATH="/opt/logs/"
