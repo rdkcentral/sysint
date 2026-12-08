@@ -28,9 +28,13 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
      . /lib/rdk/utils.sh
 fi
 if [ -f /etc/mount-utils/getConfigFile.sh ];then
-      DROPBEAR_DIR="/run/dropbear"
-      if [ -L "$DROPBEAR_DIR" ] || ! mkdir -p "$DROPBEAR_DIR" 2>/dev/null || ! chmod 700 "$DROPBEAR_DIR" 2>/dev/null; then
-          echo "Failed to create secure $DROPBEAR_DIR directory"
+      # getConfigFile only generates the fixed /tmp/.dropbear/dropcfg{1,2} paths, so the
+      # directory stays in /tmp: discard a symlink or foreign-owned one and verify the result
+      DROPBEAR_DIR="/tmp/.dropbear"
+      if [ -L "$DROPBEAR_DIR" ] || { [ -e "$DROPBEAR_DIR" ] && [ ! -O "$DROPBEAR_DIR" ]; }; then
+          rm -rf "$DROPBEAR_DIR"
+      fi
+      if ! ( umask 077; mkdir -p "$DROPBEAR_DIR" ) 2>/dev/null || [ -L "$DROPBEAR_DIR" ] || [ ! -d "$DROPBEAR_DIR" ] || [ ! -O "$DROPBEAR_DIR" ] || ! chmod 700 "$DROPBEAR_DIR" 2>/dev/null; then
           exit 1
       fi
       . /etc/mount-utils/getConfigFile.sh
