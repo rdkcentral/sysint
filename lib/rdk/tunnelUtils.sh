@@ -76,6 +76,15 @@ is_host()
             ;;
     esac
 }
+# IPv6 literal without brackets: hex digits and colons, at least two colons, <= 45 chars
+is_ipv6_literal()
+{
+    case "$1" in
+        ''|*[!0-9A-Fa-f:]*|*:::*) return 1 ;;
+        *:*:*) [ ${#1} -le 45 ] ;;
+        *) return 1 ;;
+    esac
+}
 
 # Reverse SSH forward spec: <port>:<ip>:<port> or [<ip>]:<port>:<port>,
 # the ip may also be written in [ ] in the first form (IPv6).
