@@ -192,21 +192,36 @@ clearOlderPacketCaptures()
 
 oldLogsFolderCleanup()
 {
-    oldestFolder=$(ls -ldst /opt/logs/*-logbackup | tail -n 1)
-    while [ "$oldestFolder" ]                
-    do                                     
-       deleteFolder=`echo ${oldestFolder##* }`
-       if [ "$deleteFolder" ] && [ -d "$deleteFolder" ];then
+    while [ "$(find "$LOG_PATH" -maxdepth 1 -type d -name '*-logbackup' -print -quit 2>/dev/null)" ]
+    do
+        deleteFolder=""
+        oldestTime=""
+
+        for candidateFolder in "$LOG_PATH"/*-logbackup
+        do
+            if [ -d "$candidateFolder" ] && [ ! -L "$candidateFolder" ]; then
+                candidateTime=$(stat -c '%Y' "$candidateFolder" 2>/dev/null)
+                case "$candidateTime" in
+                    ''|*[!0-9]*) continue ;;
+                esac
+
+                if [ -z "$oldestTime" ] || [ "$candidateTime" -lt "$oldestTime" ]; then
+                    oldestTime=$candidateTime
+                    deleteFolder=$candidateFolder
+                fi
+            fi
+        done
+
+        if [ -n "$deleteFolder" ]; then
             echo "$(/bin/timestamp) Old Reboot Reasons Inside $deleteFolder ..!" >> /tmp/disk_cleanup.log
-            grep -irn "Reboot" $deleteFolder | grep -v disk_cleanup.log | grep -v dcmscript.log | grep -v dca_output.txt | grep -v top_log.txt >> /tmp/disk_cleanup.log
+            grep -irn "Reboot" "$deleteFolder" | grep -v disk_cleanup.log | grep -v dcmscript.log | grep -v dca_output.txt | grep -v top_log.txt >> /tmp/disk_cleanup.log
             echo "$(/bin/timestamp) Deleting the folder: $deleteFolder" >> /tmp/disk_cleanup.log
-            rm -rf $deleteFolder
+            rm -rf -- "$deleteFolder"
             count=$(counter $count)
-            disk_size_check $count                         
-            oldestFolder=$(ls -ldst /opt/logs/*-logbackup | tail -n 1)
-       else
-            oldestFolder=""
-       fi
+            disk_size_check $count
+        else
+            break
+        fi
     done
 }
 
@@ -270,24 +285,40 @@ reduceFolderSize()
 }
 
 # Execution Steps for DISK cleanup
-command=$(which lsof)
-if [ "$command" ];then
-     lsof +L1 | grep "logs.*\(deleted\)" > /tmp/.lsof_ouput
+command=$(which lsof 2>/dev/null)
+if [ -n "$command" ]; then
+    echo "$(/bin/timestamp) Memory Before Closed FD cleanup: $(df -kh /opt)" >> /tmp/disk_cleanup.log
+
+    "$command" +L1 | grep 'logs.*\(deleted\)' | while read -r line; do
+        pid=$(printf '%s\n' "$line" | awk '{print $2}')
+        openFD=$(printf '%s\n' "$line" | awk '{print $4}' | tr -cd '[:digit:]')
+
+        case "$pid" in
+            ''|*[!0-9]*) continue ;;
+        esac
+        case "$openFD" in
+            ''|*[!0-9]*) continue ;;
+        esac
+
+        fdPath="/proc/$pid/fd/$openFD"
+        targetPath=$(readlink "$fdPath" 2>/dev/null)
+
+        case "$targetPath" in
+            "$LOG_PATH"/*'(deleted)'*) ;;
+            *) continue ;;
+        esac
+
+        targetOwner=$(stat -L -c '%u' "$fdPath" 2>/dev/null)
+        if [ "$targetOwner" = "0" ]; then
+            echo "$(/bin/timestamp) " "$fdPath" >> /tmp/disk_cleanup.log
+            :> "$fdPath"
+        fi
+    done
+
+    echo "$(/bin/timestamp) Memory After Closed FD cleanup: $(df -kh /opt)" >> /tmp/disk_cleanup.log
 else
      echo "$(/bin/timestamp) Missing the binary lsof" >> /tmp/disk_cleanup.log
 fi
-
-    echo "$(/bin/timestamp) Memory Before Closed FD cleanup: `df -kh /opt`" >> /tmp/disk_cleanup.log
-    if [ -s /tmp/.lsof_ouput ];then
-        echo "$(/bin/timestamp) We have open FDs even after deleting the files: `cat /tmp/.lsof_ouput`" >> /tmp/disk_cleanup.log
-        while read line; do
-            pid=$(echo $line | awk '{print $2}')
-            openFD=$(echo $line | awk '{print $4}' | tr -cd [:digit:])
-            echo "$(/bin/timestamp) " /proc/$pid/fd/$openFD >> /tmp/disk_cleanup.log
-            :> /proc/$pid/fd/$openFD
-        done < /tmp/.lsof_ouput
-        echo "$(/bin/timestamp) Memory After Closed FD cleanup: `df -kh /opt`" >> /tmp/disk_cleanup.log
-    fi
 
 NetflixDiskcache="/opt/netflix/nrd/gibbon/diskcache"
 if [ -d "$NetflixDiskcache" ]; then
