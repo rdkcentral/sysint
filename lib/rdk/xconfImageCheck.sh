@@ -522,12 +522,19 @@ createJsonString () {
     else
         ACTIVATE_FLAG='&activationInProgress=true'
     fi
-     # Changes added by Asha # rdkcentral-sysint_High_033
-	  MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
+      
+ #Changes added by Asha # rdkcentral-sysint_High_033
+      MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
       case "$MFR_NAME" in
-          ""|*[!A-Za-z0-9_\ -]*) MFR_NAME="" ;;
+          ""|*[!A-Za-z0-9_\ -]*)
+              logger -t xconfImageCheck "ERROR: Invalid manufacturer"
+              MFR_NAME=""
+              ;;
       esac
-        [ "${#MFR_NAME}" -le 32 ] || MFR_NAME=""
+      if [ "${#MFR_NAME}" -gt 32 ]; then
+          logger -t xconfImageCheck "ERROR: Invalid manufacturer"
+          MFR_NAME=""
+      fi
 
     #Included additionalFwVerInfo and partnerId
     if [ "$(getModel)" = "RPI" ]; then
@@ -587,7 +594,7 @@ sendXCONFCodebigRequest () {
         else
             echo "GetServiceUrl failed"
             exit 1
-        fi
+        gi
         CB_SIGNED_REQUEST=`cat /tmp/.signedRequest`
         rm -f /tmp/.signedRequest
 
