@@ -109,7 +109,7 @@ is_host_port_args()
 is_port "$LOCAL_PORT" 1024              || invalid_arg "local port"
 is_port "$JUMP_PORT" 1                  || invalid_arg "jump port"
 is_host "$JUMP_FQDN"                    || invalid_arg "jump fqdn"
-is_host "$JUMP_SERVER"                  || invalid_arg "jump server"
+is_host "$JUMP_SERVER" || is_ipv6_literal "$JUMP_SERVER" || invalid_arg "jump server"
 is_reverse_ssh_args "$REVERSESSHARGS"   || invalid_arg "reverse ssh args"
 [ -z "$SHORTSARGS" ]    || is_host_port_args "$SHORTSARGS"    || invalid_arg "shorts args"
 [ -z "$NONSHORTSARGS" ] || is_host_port_args "$NONSHORTSARGS" || invalid_arg "non-shorts args"
