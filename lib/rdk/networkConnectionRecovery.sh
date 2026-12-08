@@ -45,9 +45,15 @@ pingCount=10
 pingInterval=0.2 #Interval between pings
 wifiResetWaitTime=180
 currentTime=0
-tmpFile="/tmp/.Connection.txt"
-prevStateFile="/tmp/.ncr_laststate"
+# Run state lives in a private directory: a fixed name in world-writable /tmp
+# could be pre-created or symlinked by any local user.
+stateDir="/run/networkConnectionRecovery"
+tmpFile="$stateDir/.Connection.txt"
+prevStateFile="$stateDir/.ncr_laststate"
 wifiDriverErrors=0
+# Debug-only V4 ping target override; honored only on non-prod builds and only when
+# the file is a regular file owned by the uid running this script (see checkPacketLoss).
+pingOverrideFile="/tmp/checkpacketloss"
 
 ##RFC parameters that can be customized
 EthernetLoggingInterval=600
@@ -61,15 +67,62 @@ WifiReassociateTolerance=100
 dnsFailures=0
 maxdnsFailures=3
 
+# Succeeds only for a plain non-negative decimal integer (no sign, no leading zero,
+# at most 10 digits). Values used inside $(( )) must pass this check, since bash
+# arithmetic evaluates expressions such as x[$(cmd)] and would execute commands.
+isUint()
+{
+  case "$1" in
+    ''|*[!0-9]*|0?*|???????????*) return 1 ;;
+  esac
+  return 0
+}
+
+# Succeeds only for a dotted-quad IPv4 literal with each octet in 0-255.
+isIPv4()
+{
+  case "$1" in
+    ''|*[!0-9.]*|.*|*.|*..*) return 1 ;;
+  esac
+  oldIFS=$IFS
+  IFS=.
+  # shellcheck disable=SC2086
+  set -- $1
+  IFS=$oldIFS
+  [ $# -eq 4 ] || return 1
+  for octet in "$@" ; do
+    case "$octet" in
+      ?????*|0?*) return 1 ;;
+    esac
+    [ "$octet" -le 255 ] || return 1
+  done
+  return 0
+}
+
 # Append a timestamped line to $logsFile.
 log()
 {
   echo "$(/bin/timestamp) $*" >> "$logsFile"
 }
 
+initStateDir()
+{
+  [ -L "$stateDir" ] || mkdir -p -m 700 "$stateDir" 2> /dev/null
+  if [ -L "$stateDir" ] || [ ! -d "$stateDir" ] || [ ! -O "$stateDir" ] ; then
+    log "State directory $stateDir is missing or not owned by $(id -un). Exiting network connection recovery script"
+    exit 1
+  fi
+  chmod 700 "$stateDir"
+}
+
+# Write state to a fresh mktemp file inside the private state dir and rename it
+# into place, so the state file is never opened through a pre-existing path.
 StoreTotmpFile()
 {
-  [ -f "$tmpFile" ] && rm "$tmpFile"
+  newFile=$(mktemp "$stateDir/.Connection.txt.XXXXXX") || {
+    log "Unable to create temporary state file in $stateDir"
+    return 1
+  }
   { echo "EthernetLogTimeStamp=$EthernetLogTimeStamp" ;
     echo "WifiLogTimeStamp=$WifiLogTimeStamp" ;
     echo "GatewayLogTimeStamp=$GatewayLogTimeStamp" ;
@@ -81,11 +134,24 @@ StoreTotmpFile()
     echo "WifiResetTime=$WifiResetTime" ;
     echo "dnsFailures=$dnsFailures" ;
     echo "count=$count" ;
-  } >> "$tmpFile"
+  } > "$newFile" && mv -f "$newFile" "$tmpFile" || rm -f "$newFile"
+}
+
+# Print the value of KEY from the state file (exact, anchored key match).
+getStateValue()
+{
+  sed -n "s/^$1=//p" "$tmpFile" 2> /dev/null | head -n 1
 }
 
 LoadFromtmpFile()
 {
+# Only trust a regular, non-symlink state file owned by the uid running this script.
+if [ -e "$tmpFile" ] || [ -L "$tmpFile" ] ; then
+  if [ -L "$tmpFile" ] || [ ! -f "$tmpFile" ] || [ ! -O "$tmpFile" ] ; then
+    log "Discarding untrusted state file $tmpFile"
+    rm -f "$tmpFile"
+  fi
+fi
 if [ ! -f "$tmpFile" ] ; then
   #Default values
   EthernetLogTimeStamp=0
@@ -99,31 +165,32 @@ if [ ! -f "$tmpFile" ] ; then
   WifiResetTime=0
   dnsFailures=0
   count=0
-  { echo "EthernetLogTimeStamp=$EthernetLogTimeStamp" ;
-    echo "WifiLogTimeStamp=$WifiLogTimeStamp" ;
-    echo "GatewayLogTimeStamp=$GatewayLogTimeStamp" ;
-    echo "FirstWifiDriverIssueTime=$FirstWifiDriverIssueTime" ;
-    echo "FirstPacketLossTime=$FirstPacketLossTime" ;
-    echo "PacketLossLogTimeStamp=$PacketLossLogTimeStamp" ;
-    echo "IsWifiReassociated=$IsWifiReassociated" ;
-    echo "IsWifiReset=$IsWifiReset" ;
-    echo "WifiResetTime=$WifiResetTime" ;
-    echo "dnsFailures=$dnsFailures" ;
-    echo "count=$count" ;
-  } >> "$tmpFile"
+  StoreTotmpFile
 
 else
-  EthernetLogTimeStamp=$(grep "EthernetLogTimeStamp" $tmpFile|awk -F  "=" '{print $2}')
-  WifiLogTimeStamp=$(grep "WifiLogTimeStamp" $tmpFile|awk -F  "=" '{print $2}')
-  GatewayLogTimeStamp=$(grep "GatewayLogTimeStamp" $tmpFile|awk -F  "=" '{print $2}')
-  FirstWifiDriverIssueTime=$(grep "FirstWifiDriverIssueTime" $tmpFile|awk -F  "=" '{print $2}')
-  FirstPacketLossTime=$(grep "FirstPacketLossTime" $tmpFile|awk -F  "=" '{print $2}')
-  PacketLossLogTimeStamp=$(grep "PacketLossLogTimeStamp" $tmpFile|awk -F  "=" '{print $2}')
-  IsWifiReassociated=$(grep "IsWifiReassociated" $tmpFile|awk -F  "=" '{print $2}')
-  IsWifiReset=$(grep "IsWifiReset" $tmpFile|awk -F  "=" '{print $2}')
-  WifiResetTime=$(grep "WifiResetTime" $tmpFile|awk -F  "=" '{print $2}')
-  dnsFailures=$(grep "dnsFailures" $tmpFile|awk -F  "=" '{print $2}')
-  count=$(grep "count" $tmpFile|awk -F  "=" '{print $2}')
+  EthernetLogTimeStamp=$(getStateValue EthernetLogTimeStamp)
+  WifiLogTimeStamp=$(getStateValue WifiLogTimeStamp)
+  GatewayLogTimeStamp=$(getStateValue GatewayLogTimeStamp)
+  FirstWifiDriverIssueTime=$(getStateValue FirstWifiDriverIssueTime)
+  FirstPacketLossTime=$(getStateValue FirstPacketLossTime)
+  PacketLossLogTimeStamp=$(getStateValue PacketLossLogTimeStamp)
+  IsWifiReassociated=$(getStateValue IsWifiReassociated)
+  IsWifiReset=$(getStateValue IsWifiReset)
+  WifiResetTime=$(getStateValue WifiResetTime)
+  dnsFailures=$(getStateValue dnsFailures)
+  count=$(getStateValue count)
+  # Defense in depth: reject non-numeric values before they reach $(( ))
+  isUint "$EthernetLogTimeStamp" || EthernetLogTimeStamp=0
+  isUint "$WifiLogTimeStamp" || WifiLogTimeStamp=0
+  isUint "$GatewayLogTimeStamp" || GatewayLogTimeStamp=0
+  isUint "$FirstWifiDriverIssueTime" || FirstWifiDriverIssueTime=0
+  isUint "$FirstPacketLossTime" || FirstPacketLossTime=0
+  isUint "$PacketLossLogTimeStamp" || PacketLossLogTimeStamp=0
+  isUint "$IsWifiReassociated" || IsWifiReassociated=0
+  isUint "$IsWifiReset" || IsWifiReset=0
+  isUint "$WifiResetTime" || WifiResetTime=0
+  isUint "$dnsFailures" || dnsFailures=0
+  isUint "$count" || count=0
 fi
 }
 
@@ -244,9 +311,13 @@ checkPacketLoss()
   packetLoss=""
   currentTime=$(($(date +%s)))
 
-  if [ -f "/tmp/checkpacketloss" ] ; then
+  if [ "$BUILD_TYPE" != "prod" ] && [ -f "$pingOverrideFile" ] && [ ! -L "$pingOverrideFile" ] && [ -O "$pingOverrideFile" ] ; then
     if [ "$version" = "V4" ] ; then
-      gwIp=$(cat /tmp/checkpacketloss)
+      gwIp=$(head -n1 "$pingOverrideFile")
+      if ! isIPv4 "$gwIp" ; then
+        log "Ignoring $pingOverrideFile: content is not an IPv4 address"
+        gwIp=""
+      fi
       pingCmd="ping"
     else
       gwIp=""
@@ -449,19 +520,8 @@ checkDnsFile()
       fi
 
       if [ "$dnsFailures" -gt "$maxdnsFailures" ] ; then
-          log "Restarting udhcpc to recover"
-          InterfaceList="$ethernet_interface $WIFI_INTERFACE"
-          for interface in $InterfaceList
-          do
-              UDHCPC_PID_FILE="/tmp/udhcpc.$interface.pid"
-              if [ -f "$UDHCPC_PID_FILE" ]; then
-                  UDHCPC_PID="$(cat "$UDHCPC_PID_FILE")"
-                  if [ "x$UDHCPC_PID" != "x" ]; then
-                      /bin/kill -9 "$UDHCPC_PID"
-                      /sbin/udhcpc -b -o -i "$interface" -p /tmp/udhcpc."$interface".pid
-                  fi
-              fi
-          done
+          # DHCP/DNS lease handling is owned by NetworkManager; only report the condition here.
+          log "DNS File($dnsFile) empty for $dnsFailures consecutive runs with a default route present; recovery is left to NetworkManager"
       fi
   else
       dnsFailures=0
@@ -469,6 +529,20 @@ checkDnsFile()
   else
     log "DNS File is not there $dnsFile"
   fi
+}
+
+# Print the WiFiReset.<name> RFC value if it is a positive integer, else the default ($2).
+getRfcInterval()
+{
+  rfcValue="$(tr181 "Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.$1" 2>&1 > /dev/null)"
+  if [ -n "$rfcValue" ] && [ "$rfcValue" != 0 ] ; then
+    if isUint "$rfcValue" ; then
+      echo "$rfcValue"
+      return
+    fi
+    log "Ignoring invalid WiFiReset.$1 RFC value"
+  fi
+  echo "$2"
 }
 
 checkRfc()
@@ -483,40 +557,21 @@ checkRfc()
   rfcWifiResetEnable="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.Enable 2>&1 > /dev/null)"
   if [ "$rfcWifiResetEnable" = "true" ] ; then
     log "WiFiReset RFC is true "
-    rfcEthernetLoggingInterval="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.EthernetLoggingInterval 2>&1 > /dev/null)"
-    if [ ! -z "$rfcEthernetLoggingInterval" ] && [ "$rfcEthernetLoggingInterval" != 0 ] ; then
-      EthernetLoggingInterval="$rfcEthernetLoggingInterval"
-    fi
-    rfcWifiLoggingInterval="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.WifiLoggingInterval 2>&1 > /dev/null)"
-    if [ ! -z "$rfcWifiLoggingInterval" ] && [ "$rfcWifiLoggingInterval" != 0 ] ; then
-      WifiLoggingInterval="$rfcWifiLoggingInterval"
-    fi
-    rfcPacketLossLoggingInterval="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.PacketLossLoggingInterval 2>&1 > /dev/null)"
-    if [ ! -z "$rfcPacketLossLoggingInterval" ] && [ "$rfcPacketLossLoggingInterval" != 0 ] ; then
-      PacketLossLoggingInterval="$rfcPacketLossLoggingInterval"
-    fi
-    rfcWifiReassociateInterval="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.WifiReassociateInterval 2>&1 > /dev/null)"
-    if [ ! -z "$rfcWifiReassociateInterval" ] && [ "$rfcWifiReassociateInterval" != 0 ] ; then
-      WifiReassociateInterval="$rfcWifiReassociateInterval"
-    fi
-    rfcWifiResetIntervalForPacketLoss="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.WifiResetIntervalForPacketLoss 2>&1 > /dev/null)"
-    if [ ! -z "$rfcWifiResetIntervalForPacketLoss" ] && [ "$rfcWifiResetIntervalForPacketLoss" != 0 ] ; then
-      WifiResetIntervalForPacketLoss="$rfcWifiResetIntervalForPacketLoss"
-    fi
-    rfcWifiResetIntervalForDriverIssue="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.WifiResetIntervalForDriverIssue 2>&1 > /dev/null)"
-    if [ ! -z "$rfcWifiResetIntervalForDriverIssue" ] && [ "$rfcWifiResetIntervalForDriverIssue" != 0 ] ; then
-      WifiResetIntervalForDriverIssue="$rfcWifiResetIntervalForDriverIssue"
-    fi
+    EthernetLoggingInterval=$(getRfcInterval EthernetLoggingInterval "$EthernetLoggingInterval")
+    WifiLoggingInterval=$(getRfcInterval WifiLoggingInterval "$WifiLoggingInterval")
+    PacketLossLoggingInterval=$(getRfcInterval PacketLossLoggingInterval "$PacketLossLoggingInterval")
+    WifiReassociateInterval=$(getRfcInterval WifiReassociateInterval "$WifiReassociateInterval")
+    WifiResetIntervalForPacketLoss=$(getRfcInterval WifiResetIntervalForPacketLoss "$WifiResetIntervalForPacketLoss")
+    WifiResetIntervalForDriverIssue=$(getRfcInterval WifiResetIntervalForDriverIssue "$WifiResetIntervalForDriverIssue")
   fi
 
-  rfcWifiReassociateTolerance="$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.WiFiReset.ReassociateTolerance 2>&1 > /dev/null)"
-  if [ ! -z "$rfcWifiReassociateTolerance" ] && [ "$rfcWifiReassociateTolerance" != 0 ] ; then
-    WifiReassociateTolerance="$rfcWifiReassociateTolerance"
-  fi
+  WifiReassociateTolerance=$(getRfcInterval ReassociateTolerance "$WifiReassociateTolerance")
 }
 
 #If RFC is enabled, then load the customized RFC parameters
 checkRfc
+
+initStateDir
 
 #Load the contents of tmpFile
 LoadFromtmpFile
