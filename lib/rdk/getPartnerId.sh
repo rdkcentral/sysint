@@ -37,6 +37,9 @@ getReceiverId()
 {
     outputR=`awk -F',' </tmp/gpid.txt '{ for (i=1; i<=NF; i++) print $i}'| grep deviceId | cut -d ":" -f2 | tr -d " " |sed -e 's/[{,},/"]//g'`
     deviceId=`echo "$outputR" | tr '[A-Z]' '[a-z]'`
+    case "$deviceId" in
+        *[!A-Za-z0-9._-]*) deviceId="" ;;
+    esac
     if [ "$deviceId" = "" ]; then
        if [ -f $aspath/deviceid.dat ]; then
            deviceId=`cat $aspath/deviceid.dat`
