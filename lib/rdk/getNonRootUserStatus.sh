@@ -21,21 +21,22 @@ NONROOTUSER_TR181_NAME='Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.NonRootSu
 
 source /etc/device.properties
 # NonRootSupport RFC is not supported for in this device
-if [ "$MODEL_NUM" = "pi" ]; then
+if [ $MODEL_NUM == "pi" ]; then
         exit 0
 fi
 StatusNONROOTUSER=`tr181Set ${NONROOTUSER_TR181_NAME} 2>&1 > /dev/null`
 
 echo "[$0] status of RFC $NONROOTUSER_TR181_NAME: $StatusNONROOTUSER"
 
-# Fail safe: privilege separation is only disabled by an explicit "false";
-# empty, error text or any unexpected value keeps it enabled.
-if [ "$StatusNONROOTUSER" = "false" ]; then
-    echo "[$0]:[NONROOTUSER] Disabled"
-    if [ -f /tmp/.EnableNonRootUser ]; then
-        rm -f /tmp/.EnableNonRootUser
-    fi
-else
+if [ "$StatusNONROOTUSER" = "true" ]; then
     echo "[$0]:[NONROOTUSER] Enabled"
     touch /tmp/.EnableNonRootUser
+elif [ -z "$StatusNONROOTUSER" ]; then
+    echo "[$0]:[NONROOTUSER] Enabled, while RFC setting as empty"
+    touch /tmp/.EnableNonRootUser
+else
+    echo "[$0]:[NONROOTUSER] Disabled"
+    if [ -f /tmp/.EnableNonRootUser ]; then
+        rm /tmp/.EnableNonRootUser
+    fi
 fi

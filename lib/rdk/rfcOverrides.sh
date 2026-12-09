@@ -23,17 +23,14 @@
 SDCARD_SCRATCHPAD_ENABLE=`/usr/bin/tr181Set -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.SDCARD_SCRATCHPAD.Enable 2>&1 > /dev/null`
 
 if [ "x$SDCARD_SCRATCHPAD_ENABLE" == "xtrue" ]; then
-    # only use the SD card path if it is a directory owned by root
-    sd_owner=$(stat -c %u "$SD_CARD_APP_MOUNT_PATH" 2>/dev/null)
-    if [ -d "$SD_CARD_APP_MOUNT_PATH" ] && [ ! -L "$SD_CARD_APP_MOUNT_PATH" ] && [ "$sd_owner" = "0" ]; then
-        # make sure that we have a rw filesystem mounted on
-        # cdl mount path
-        if tst_file=$(mktemp "$SD_CARD_APP_MOUNT_PATH/.scratchpad-test.XXXXXX"); then
-            echo "secondary storage scratchpad will be used for firmware download"
-            DIFW_PATH=$SD_CARD_APP_MOUNT_PATH
-            rm -f "$tst_file"
-        fi
-    else
-        echo "Ignoring untrusted SD card path"
+    # make sure that we have a rw filesystem mounted on 
+    # cdl mount path
+    tst_file=$SD_CARD_APP_MOUNT_PATH/testfile
+    touch $tst_file
+    if [ -e $tst_file ]; then
+        echo "secondary storage scratchpad will be used for firmware download"
+        DIFW_PATH=$SD_CARD_APP_MOUNT_PATH
+        rm $tst_file
     fi
 fi
+
