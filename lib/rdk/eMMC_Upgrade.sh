@@ -41,7 +41,6 @@ if [ ! -f $SWLOG_FILE ]; then
      touch $SWLOG_FILE
 fi
 
-#Asha change start medium_21
 is_newer_version()
 {
     awk -v requested="$1" -v current="$2" '
@@ -74,7 +73,6 @@ if [ "${#version}" -gt 13 ]; then
     echo "`/bin/timestamp` : Rejected out-of-range eMMC firmware version." >> "$SWLOG_FILE"
     exit 1
 fi
-#Asha change end medium_21
 
 count=`cat $eMMCFW_UPGRADE_RETRY_COUNT_FILE`
 if [ -z $count ]; then
@@ -92,7 +90,6 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
 # So get only the version number excluding all.
 
      currVers=`echo $currVers | awk -F'[: %]' '{print $(NF-1)}'`
-#Asha change start medium_21
      case "$currVers" in
          ''|*[!0-9A-Fa-f]*)
              echo "`/bin/timestamp` : Rejected invalid current eMMC firmware version." >> "$SWLOG_FILE"
@@ -103,7 +100,6 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
           echo "`/bin/timestamp` : Rejected out-of-range current eMMC firmware version." >> "$SWLOG_FILE"
           exit 1
      fi
-#Asha change end medium_21
      echo "`/bin/timestamp` : Current running eMMC FW Version:  $currVers" >> $SWLOG_FILE
      echo "`/bin/timestamp` : Current_eMMC_FW_Version_split:$currVers" >> $SWLOG_FILE
      t2ValNotify "emmcVer_split" "$currVers"
@@ -149,7 +145,6 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
           fi
      fi
 
-#Asha change start medium_21
      if is_newer_version "$version" "$currVers" &&
         [ "$count" -lt "$MAX_RETRY_COUNT" ]; then
 # Upgrade the firmware
@@ -181,7 +176,6 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
             echo "`/bin/timestamp` : Requested eMMC version is not newer or retry limit reached." >> "$SWLOG_FILE"
             t2CountNotify "SCARD_INFO_emmc_noUpgd"
       fi
-#Asha change end medium_21
 else
       echo "`/bin/timestamp` : Cannot Upgrade. RFC version string is NULL or Upgrade already issued." >> $SWLOG_FILE
 fi

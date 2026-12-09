@@ -41,7 +41,6 @@ fi
 echo "`/bin/timestamp` eMMCMitigation is enabled " >> /opt/logs/emmc_debug.log
 
 if [ -f /opt/emmc_debug_config -a -s /opt/emmc_debug_config ];then
-	//Added by Asha for rdkcentral-sysint_High_021
         config_values=$(awk '
         NR != 1 { exit 1 }
         NF < 1 || NF > 2 { exit 1 }
@@ -52,8 +51,9 @@ if [ -f /opt/emmc_debug_config -a -s /opt/emmc_debug_config ];then
         echo "`/bin/timestamp` Invalid /opt/emmc_debug_config; expected one line with one or two integer fields" >> /opt/logs/emmc_debug.log
         exit 1
     }
+    printf '%s\n' "$config_values" > /opt/emmc_debug_config
     default_interval=${config_values%% *}
-    default_size=${config_values#*}
+    default_size=${config_values#* }
 fi
 
 echo "`/bin/timestamp` Configuring EMMC Debug with Interval: $default_interval size= $default_size" >> /opt/logs/emmc_debug.log
