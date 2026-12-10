@@ -37,9 +37,6 @@ ipv6PacketLoss=0
 ipv4GwPresent=0
 ipv6GwPresent=0
 lossThreshold=10
-lnfSSIDConnected=0
-lnfPskSSID=A16746DF2466410CA2ED9FB2E32FE7D9
-lnfEnterpriseSSID=D375C1D9F8B041E2A1995B784064977B
 ethernet_interface=$(getMoCAInterface) #In Xi WiFi devices MoCA is mapped to Ethernet
 pingCount=10
 pingInterval=0.2 #Interval between pings
@@ -51,9 +48,6 @@ stateDir="/run/networkConnectionRecovery"
 tmpFile="$stateDir/.Connection.txt"
 prevStateFile="$stateDir/.ncr_laststate"
 wifiDriverErrors=0
-# Debug-only V4 ping target override; honored only on non-prod builds and only when
-# the file is a regular file owned by the uid running this script (see checkPacketLoss).
-pingOverrideFile="/tmp/checkpacketloss"
 
 ##RFC parameters that can be customized
 EthernetLoggingInterval=600
@@ -75,27 +69,6 @@ isUint()
   case "$1" in
     ''|*[!0-9]*|0?*|???????????*) return 1 ;;
   esac
-  return 0
-}
-
-# Succeeds only for a dotted-quad IPv4 literal with each octet in 0-255.
-isIPv4()
-{
-  case "$1" in
-    ''|*[!0-9.]*|.*|*.|*..*) return 1 ;;
-  esac
-  oldIFS=$IFS
-  IFS=.
-  # shellcheck disable=SC2086
-  set -- $1
-  IFS=$oldIFS
-  [ $# -eq 4 ] || return 1
-  for octet in "$@" ; do
-    case "$octet" in
-      ?????*|0?*) return 1 ;;
-    esac
-    [ "$octet" -le 255 ] || return 1
-  done
   return 0
 }
 
@@ -198,13 +171,8 @@ fi
 checkWifiConnected()
 {
   strBuffer=$(iw dev "$WIFI_INTERFACE" link 2> /dev/null)
-  case "$strBuffer" in *"Connected to "*) ;; *) return 0 ;; esac
-  # LNF SSIDs are hidden, so prefer the kernel's station state; the scan-cache SSID
-  # reported by "iw link" can be empty for an AP that cloaks its SSID in beacons.
-  ssidBuffer=$(iw dev "$WIFI_INTERFACE" info 2> /dev/null | sed -n 's/^[[:space:]]*ssid //p')
-  [ -z "$ssidBuffer" ] && ssidBuffer=$(printf '%s\n' "$strBuffer" | sed -n 's/^[[:space:]]*SSID: //p')
-  case "$ssidBuffer" in *"$lnfPskSSID"*|*"$lnfEnterpriseSSID"*) lnfSSIDConnected=1 ; return 0 ;; esac
-  return 1
+  case "$strBuffer" in *"Connected to "*) return 1 ;; esac
+  return 0
 }
 
 checkEthernetConnected()
@@ -215,16 +183,9 @@ checkEthernetConnected()
       checkWifiConnected
       ret=$?
       if [ $ret -eq  0 ] ; then
-        if [ "$lnfSSIDConnected" = "1" ]; then
-          log "TELEMETRY_WIFI_CONNECTED_LNF"
-          #Reset count when lnf ssid is connected
-          count=0
-          t2CountNotify "SYST_INFO_WIFIConn"
-        else
-          #Skip printing wifi not connected log for the first time
-          [ $count -gt 0 ] && log "TELEMETRY_WIFI_NOT_CONNECTED"
-          count=$((count + 1))
-        fi
+        #Skip printing wifi not connected log for the first time
+        [ $count -gt 0 ] && log "TELEMETRY_WIFI_NOT_CONNECTED"
+        count=$((count + 1))
         return 0
       else
         log "TELEMETRY_WIFI_CONNECTED"
@@ -311,27 +272,14 @@ checkPacketLoss()
   packetLoss=""
   currentTime=$(($(date +%s)))
 
-  if [ "$BUILD_TYPE" != "prod" ] && [ -f "$pingOverrideFile" ] && [ ! -L "$pingOverrideFile" ] && [ -O "$pingOverrideFile" ] ; then
-    if [ "$version" = "V4" ] ; then
-      gwIp=$(head -n1 "$pingOverrideFile")
-      if ! isIPv4 "$gwIp" ; then
-        log "Ignoring $pingOverrideFile: content is not an IPv4 address"
-        gwIp=""
-      fi
-      pingCmd="ping"
-    else
-      gwIp=""
-    fi
-  else
-    if [ "$version" = "V4" ] ; then
-      gwIp=$(/sbin/ip -4 route | awk '/default/ { print $3 }' | head -n1 | awk '{print $1;}')
-      gwIp_interface=$(/sbin/ip -4 route | awk '/default/ { print $5 }' | head -n1 | awk '{print $1;}')
-      pingCmd="ping -I $gwIp_interface"
-    elif [ "$version" = "V6" ] ; then
-      gwIp=$(/sbin/ip -6 route | awk '/default/ { print $3 }' | head -n1 | awk '{print $1;}')
-      gwIp_interface=$(/sbin/ip -6 route | awk '/default/ { print $5 }' | head -n1 | awk '{print $1;}')
-      pingCmd="ping6 -I $gwIp_interface"
-    fi
+  if [ "$version" = "V4" ] ; then
+    gwIp=$(/sbin/ip -4 route | awk '/default/ { print $3 }' | head -n1 | awk '{print $1;}')
+    gwIp_interface=$(/sbin/ip -4 route | awk '/default/ { print $5 }' | head -n1 | awk '{print $1;}')
+    pingCmd="ping -I $gwIp_interface"
+  elif [ "$version" = "V6" ] ; then
+    gwIp=$(/sbin/ip -6 route | awk '/default/ { print $3 }' | head -n1 | awk '{print $1;}')
+    gwIp_interface=$(/sbin/ip -6 route | awk '/default/ { print $5 }' | head -n1 | awk '{print $1;}')
+    pingCmd="ping6 -I $gwIp_interface"
   fi
 
   if [ "$gwIp" != "" ] && [ "$gwIp" != "dev" ] ; then
