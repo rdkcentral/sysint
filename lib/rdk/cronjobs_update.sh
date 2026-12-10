@@ -51,7 +51,8 @@ fi
 
 LOCK="/tmp/.cronjob.LCK"
 if [ -L "$LOCK" ]; then
-    rm -f "$LOCK"
+    echo "`/bin/timestamp` ERROR: Lock file is a symlink: $LOCK" >> $log_file
+    exit 1
 fi
 exec 8>$LOCK
 flock -x 8
