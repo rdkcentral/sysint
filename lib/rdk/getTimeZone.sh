@@ -35,6 +35,10 @@ timelog()
 if [ "$DEVICE_NAME" = "PLATCO" ]; then
    timelog "Reading Timezone value from $timeZoneDSTPath file..."
    timeZone=`cat "$timeZoneDSTPath" | grep -v 'null'`
+   # Allowlist IANA zone charset; value is used as a grep pattern below
+   case "$timeZone" in
+      *[!A-Za-z0-9/_+-]*) timelog "Invalid timezone value ignored"; timeZone="" ;;
+   esac
 
    if [ -z "$timeZone" ]; then
       timelog "/opt/persistent/timeZoneDST is empty, default timezone America/New_York applied"
@@ -44,8 +48,8 @@ if [ "$DEVICE_NAME" = "PLATCO" ]; then
    fi
 
    if [ -f "$timeZoneOffsetMap" -a -s "$timeZoneOffsetMap" ]; then
-      zoneValue=`cat $timeZoneOffsetMap | grep $timeZone | cut -d ":" -f2 | sed 's/[\",]/ /g'`
-      timeZoneOffset=`cat $timeZoneOffsetMap | grep $timeZone | cut -d ":" -f3 | sed 's/[\",]/ /g'`
+      zoneValue=`grep -F -e "$timeZone" "$timeZoneOffsetMap" | cut -d ":" -f2 | sed 's/[\",]/ /g'`
+      timeZoneOffset=`grep -F -e "$timeZone" "$timeZoneOffsetMap" | cut -d ":" -f3 | sed 's/[\",]/ /g'`
    fi
 
    if [ -z "$zoneValue" -o -z "$timeZoneOffset" ]; then
@@ -70,7 +74,10 @@ else
    elif [ -f "$timeZoneDSTPath" -a -s "$timeZoneDSTPath" ]; then
       timelog "Timezone value from output.json is empty, Reading from $timeZoneDSTPath file..."
       zoneValue=`cat "$timeZoneDSTPath" | grep -v 'null'`
-      if [ ! -z $zoneValue ]; then
+      case "$zoneValue" in
+         *[!A-Za-z0-9/_+-]*) zoneValue="" ;;
+      esac
+      if [ ! -z "$zoneValue" ]; then
          timelog "Got timezone using $timeZoneDSTPath successfully, value:$zoneValue"
       else
          zoneValue="Universal"
