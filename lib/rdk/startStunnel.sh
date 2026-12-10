@@ -143,7 +143,7 @@ echo "connect = $JUMP_SERVER:$JUMP_PORT" >> "$STUNNEL_CONF_FILE"
 
 extract_stunnel_client_cert
 
-if [ ! -f $CERT_PATH -o ! -f $CA_FILE ]; then
+if [ ! -f "$CERT_PATH" ] || [ ! -f "$CA_FILE" ]; then
     echo_t "STUNNEL: Required cert/CA file not found. Exiting..."
     t2CountNotify "SHORTS_STUNNEL_CERT_FAILURE"
     exit 1
@@ -258,7 +258,7 @@ kill_stunnel()
     esac
 }
 
-REVSSHPID1=$(cat $REVSSH_PID_FILE 2>/dev/null)
+REVSSHPID1=$(cat "$REVSSH_PID_FILE" 2>/dev/null)
 STUNNELPID=$(cat "$STUNNEL_PID_FILE" 2>/dev/null)
 
 count=0
@@ -270,7 +270,7 @@ while [ -z "$STUNNELPID" ]; do
         count=$((count + 1))
     else
         rm -f "$STUNNEL_PID_FILE"
-        rm -f $CA_FILE
+        rm -f "$CA_FILE"
         if [ "x$CRED_INDEX" == "x0" ]; then
             touch /tmp/.$SE_DEVICE_CERT
         fi
@@ -282,7 +282,7 @@ done
 
 if ! is_pid "$STUNNELPID"; then
     rm -f "$STUNNEL_PID_FILE"
-    rm -f $CA_FILE
+    rm -f "$CA_FILE"
     if [ "x$CRED_INDEX" == "x0" ]; then
         touch /tmp/.$SE_DEVICE_CERT
     fi
@@ -294,7 +294,7 @@ fi
 #Starting startTunnel
 /bin/sh /lib/rdk/startTunnel.sh start ${REVERSESSHARGS}${SHORTSARGS}
 
-REVSSHPID2=$(cat $REVSSH_PID_FILE 2>/dev/null)
+REVSSHPID2=$(cat "$REVSSH_PID_FILE" 2>/dev/null)
 
 #Terminate stunnel if revssh fails.
 if [ -z "$REVSSHPID2" ] || ! is_pid "$REVSSHPID2" || [ "$REVSSHPID1" == "$REVSSHPID2" ]; then

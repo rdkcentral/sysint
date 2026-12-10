@@ -105,6 +105,7 @@ checkForInterface()
        if { read -r ipv6address < "/tmp/.ipv6$interface" || [ -n "$ipv6address" ]; } 2>/dev/null && is_ipv6 "$ipv6address"; then
            echo "Reading IPv6 address for $interface"
        else
+           echo "Rejecting invalid IPv6 address for $interface: $ipv6address"
            ipv6address=""
            addrRejected=1
        fi
@@ -113,6 +114,7 @@ checkForInterface()
        if { read -r ipv4address < "/tmp/.ipv4$interface" || [ -n "$ipv4address" ]; } 2>/dev/null && is_ipv4 "$ipv4address"; then
            echo "Reading IPv4 address for $interface"
        else
+           echo "Rejecting invalid IPv4 address for $interface: $ipv4address"
            ipv4address=""
            addrRejected=1
        fi
@@ -177,7 +179,7 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
               IP_ADDRESS_PARAM="$IP_ADDRESS_PARAM -p $i:22"
           fi
      done
-     if [ -z "$IP_ADDRESS_PARAM" ] && [ "$addrRejected" = "1" ]; then
+     if [ -z "$IP_ADDRESS_PARAM" ]; then
          # An empty list would make dropbear listen on every interface
          echo "No valid IP address to bind dropbear to, not starting"
          exit 1
