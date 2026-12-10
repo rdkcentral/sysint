@@ -120,7 +120,8 @@ checkForInterface()
 }
 
 USE_DEVKEYS="-f authorized_keys_dev"
-DEVICETYPE=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Identity.DeviceType 2>/dev/null)
+# tr181 -g returns the value on stderr, so stderr must be captured
+DEVICETYPE=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Identity.DeviceType 2>&1)
 if [ "$BUILD_TYPE" = "prod" ]; then
     USE_DEVKEYS=""
 elif [ "$DEVICETYPE" = "PROD" ]; then
@@ -200,8 +201,9 @@ startDropbear()
 {
      ipAddress=$1
      if ! is_ipv4 "$ipAddress" && ! is_ipv6 "$ipAddress"; then
+         # Exit so dropbear.service (ExecStartPre) does not start with stale bind settings
          echo "Invalid IP address: $ipAddress"
-         return 1
+         exit 1
      fi
      echo --------- $interface got an ip $ipAddress starting dropbear service ---------
      if [ -f /etc/os-release ];then
