@@ -324,7 +324,8 @@ if [ "$HDD_ENABLED" = "false" ] && [ "$1" = "rf4ceMgr" ];then
 fi
 
 if  [ "$1" = "xcal-discovery-" ] || [ "$1" = "xdiscovery" ] || [ "$1" = "IARMDaemonMain" ] ||
-    [ "$1" = "AppMSOTarget" ] || [ "$1" = "dsMgrMain" ] || [ "$1" = "irMgrMain" ] ||
+	[ "$1" = "dsMgrMain" ] || [ "$1" = "DeviceSettings" ] || [ "$1" = "DsMgrPlugin" ] ||
+    [ "$1" = "AppMSOTarget" ] || [ "$1" = "irMgrMain" ] ||
     [ "$1" = "pwrMgrMain" ] || [ "$1" = "mfrMgrMain" ] || [ "$1" = "sysMgrMain" ] ||
     [ "$1" = "vrexMgrMain" ] || [ "$1" = "deviceUpdateMgrMain" ] || [ "$1" = "CecDaemonMain" ] ||
     [ "$1" = "socprovisioning" ] || [ "$1" = "xcal-device" ] || [ "$1" = "vodClientApp" ] ||
@@ -334,7 +335,10 @@ if  [ "$1" = "xcal-discovery-" ] || [ "$1" = "xdiscovery" ] || [ "$1" = "IARMDae
     [ "$1" = "subttxrend-app" ] || [ "$1" = "logrotate" ] || [ "$1" = "NetworkManager" ] || 
     [ "$1" = "NWMgrPlugin" ] || [ "$1" = "nm_event_thrd" ] ||
     [ "$1" = "Monitor::IResou" ] || [ "$1" = "DRMSYSTEM" ] || [ "$1" = "HTTPREQUEST_MAN" ] ||
-    [ "$1" = "civetweb-worker" ] || [ "$1" = "nfrtool" ]; then
+    [ "$1" = "civetweb-worker" ] || [ "$1" = "nfrtool" ] || [ "$1" = "rdm" ] ||
+    [ "$1" = "dcmd" ] || [ "$1" = "logupload" ] || [ "$1" = "backup_logs" ] ||
+    [ "$1" = "update-prev-reboot-info" ] || [ "$1" = "rebootnow" ] ||
+    [ "$1" = "OCDM_WVMediaKey" ] || [ "$1" = "OCDM_SaThread" ] || [ "$1" = "multiqueue28:sr" ]; then
         dumpFile
         exit 0
 fi
