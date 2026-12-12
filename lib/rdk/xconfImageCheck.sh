@@ -117,10 +117,13 @@ CB_BLOCK_FILENAME="/tmp/.lastcodebigfail_cdl_thunder"
 EnableOCSPStapling="/tmp/.EnableOCSPStapling"
 EnableOCSP="/tmp/.EnableOCSPCA"
 
+# Changes added by Asha rdkcentral-sysint_High_027
 DEVXCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfDEVUrl 2>&1)
-if [ -z "$DEVXCONF_URL" ]; then
-    DEVXCONF_URL="$DEVXCONFDEFAULT"
-fi
+devHost=${DEVXCONFDEFAULT#https://}; devHost=${devHost%%/*}
+case "$DEVXCONF_URL" in
+    https://"$devHost"/*|https://"$devHost") ;;
+    *) DEVXCONF_URL="$DEVXCONFDEFAULT" ;;
+esac
 
 XCONF_URL=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Sysint.XconfUrl 2>&1)
 if [ -z "$XCONF_URL" ]; then
@@ -141,8 +144,22 @@ isStateRedSupported()
 
 LOGMILESTONE_BIN="/usr/bin/rdkLogMileStone"
 
-if [ "$WHOAMI_SUPPORT" == "true" ]; then
+# Changes added by Asha # rdkcentral-sysint_High_015
+if [ "$WHOAMI_SUPPORT" = "true" ]; then
     osClass=$(tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.OsClass 2>&1)
+
+    case "$osClass" in
+        ''|*[!0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*)
+            logger -t xconfImageCheck "ERROR: Invalid osClass"
+            osClass=""
+            ;;
+        *)
+            if [ "${#osClass}" -gt 16 ]; then
+                logger -t xconfImageCheck "ERROR: Invalid osClass"
+                osClass=""
+            fi
+            ;;
+    esac
 fi
 
 if [ -z $LOG_PATH ]; then
@@ -297,6 +314,12 @@ updateDownloadUrl()
         echo "`Timestamp` Creating $DownloadUrlFile with $cloudFWLocation"
         echo "$cloudFWLocation" > $DownloadUrlFile
     fi
+     # Changes added by Asha # rdkcentral-sysint_Medium_004
+      fwHost=${cloudFWLocation#https://}; fwHost=${fwHost%%[/?#]*}
+      case "$fwHost" in "${XCONFDEFAULT#https://}"|"${DEVXCONFDEFAULT#https://}") ;; *) return 1 ;; esac
+      echo "`Timestamp` Creating $DownloadUrlFile"
+      tmpFile=$(mktemp "$DownloadUrlFile.XXXXXX") || return 1
+      printf '%s\n' "$cloudFWLocation" > "$tmpFile" && mv -f "$tmpFile" "$DownloadUrlFile" || { rm -f "$tmpFile"; return 1; }
 }
 
 ## get Server URL
@@ -304,16 +327,20 @@ getServURL()
 {
     buildType=$(getBuildType)
 
-    if [ $redflagset -eq 1 ]; then
-        if [ -f $PERSISTENT_PATH/stateredrecovry.conf ] && [ $buildType != "prod" ] ; then
+         if [ $redflagset -eq 1 ]; then
+        # Changes added by Asha # rdkcentral-sysint_Low_008
+        if [ -f $PERSISTENT_PATH/stateredrecovry.conf ] && [ ! -L $PERSISTENT_PATH/stateredrecovry.conf ] && [ "$(stat -c %u $PERSISTENT_PATH/stateredrecovry.conf 2>/dev/null)" = "0" ] && [ $buildType != "prod" ] ; then
             urlString=`grep -v '^[[:space:]]*#' $PERSISTENT_PATH/stateredrecovry.conf`
             if [ $? -ne 0 ]; then
                 urlString=""
             else
-                echo $urlString
-                return
+                case "$urlString" in
+                    https://*) echo $urlString; return ;;
+                    *) echo "`Timestamp` Rejected recovery URL, using default" ;;
+                esac
             fi
         fi
+
         CLOUD_URL=`tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Bootstrap.XconfRecoveryUrl 2>&1 > /dev/null`
         echo $CLOUD_URL
         return
@@ -488,7 +515,13 @@ createJsonString () {
     else
         ACTIVATE_FLAG='&activationInProgress=true'
     fi
-    MFR_NAME=`sh $RDK_PATH/getDeviceDetails.sh read manufacturer`
+     # Changes added by Asha # rdkcentral-sysint_High_033
+	  MFR_NAME=$(sh "$RDK_PATH/getDeviceDetails.sh" read manufacturer)
+      case "$MFR_NAME" in
+          ""|*[!A-Za-z0-9_\ -]*) MFR_NAME="" ;;
+      esac
+        [ "${#MFR_NAME}" -le 32 ] || MFR_NAME=""
+
     #Included additionalFwVerInfo and partnerId
     if [ "$(getModel)" = "RPI" ]; then
       JSONSTR='eStbMac='$(getEstbMacAddress)'&firmwareVersion='$(getFWVersion)'&env='$(getBuildType)'&model='$BOX_MODEL'&localtime='$(getLocalTime)'&timezone='EST05EDT''$CAPABILITIES''
