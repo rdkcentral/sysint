@@ -41,10 +41,39 @@ if [ ! -f $SWLOG_FILE ]; then
      touch $SWLOG_FILE
 fi
 
-# Check if we need a eMMC Firmware Upgrade.Assuming version will have
-# only numbers not special Characters.
+is_newer_version()
+{
+    awk -v requested="$1" -v current="$2" '
+        function hex_value(value,    i, digit, number) {
+            value = tolower(value)
+            sub(/^0+/, "", value)
+            if (value == "") return 0
+            number = 0
+            for (i = 1; i <= length(value); i++) {
+                digit = index("0123456789abcdef", substr(value, i, 1)) - 1
+                number = number * 16 + digit
+            }
+            return number
+        }
+        BEGIN {
+            if (hex_value(requested) > hex_value(current)) exit 0
+            exit 1
+        }
+    '
+}
 
 version=`tr181 Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Feature.eMMCFirmware.Version 2>&1 > /dev/null`
+case "$version" in
+    ''|*[!0-9A-Fa-f]*)
+        echo "`/bin/timestamp` : Rejected invalid eMMC firmware version." >> "$SWLOG_FILE"
+        exit 1
+        ;;
+esac
+if [ "${#version}" -gt 13 ]; then
+    echo "`/bin/timestamp` : Rejected out-of-range eMMC firmware version." >> "$SWLOG_FILE"
+    exit 1
+fi
+
 count=`cat $eMMCFW_UPGRADE_RETRY_COUNT_FILE`
 if [ -z $count ]; then
     count=0
@@ -61,6 +90,16 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
 # So get only the version number excluding all.
 
      currVers=`echo $currVers | awk -F'[: %]' '{print $(NF-1)}'`
+     case "$currVers" in
+         ''|*[!0-9A-Fa-f]*)
+             echo "`/bin/timestamp` : Rejected invalid current eMMC firmware version." >> "$SWLOG_FILE"
+             exit 1
+             ;;
+     esac
+     if [ "${#currVers}" -gt 13 ]; then
+          echo "`/bin/timestamp` : Rejected out-of-range current eMMC firmware version." >> "$SWLOG_FILE"
+          exit 1
+     fi
      echo "`/bin/timestamp` : Current running eMMC FW Version:  $currVers" >> $SWLOG_FILE
      echo "`/bin/timestamp` : Current_eMMC_FW_Version_split:$currVers" >> $SWLOG_FILE
      t2ValNotify "emmcVer_split" "$currVers"
@@ -106,12 +145,15 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
           fi
      fi
 
-     if [ "$version" != "$currVers" ] && [ $count -lt $MAX_RETRY_COUNT ]; then
-           touch /tmp/.eMMC_Upgrade
+     if is_newer_version "$version" "$currVers" &&
+        [ "$count" -lt "$MAX_RETRY_COUNT" ]; then
 # Upgrade the firmware
-           if [ -f /usr/bin/*_$version.fluf ]; then
+           set -- /usr/bin/*_"$version".fluf
+           if [ "$#" -eq 1 ] && [ -f "$1" ]; then
+                 firmware_image=$1
+                 touch /tmp/.eMMC_Upgrade
                  echo "`/bin/timestamp` : Upgrading Firmware from $currVers to $version.Retry Count= $count" >> $SWLOG_FILE
-                 mmc ffu /usr/bin/*_$version.fluf /dev/mmcblk0
+                 mmc ffu "$firmware_image" /dev/mmcblk0
                  status=$?
                  echo "`/bin/timestamp` : Upgrade Return Status: $status" >> $SWLOG_FILE
                  if [ $status -eq 0 ]; then
@@ -126,12 +168,12 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
                       echo $count > $eMMCFW_UPGRADE_RETRY_COUNT_FILE
                  fi
             else
-                 echo "`/bin/timestamp` : Upgrade $version DOES NOT EXIST. Cannot Upgrade: " >> $SWLOG_FILE
+                 echo "`/bin/timestamp` : No unique matching image for version [$version]. Cannot upgrade." >> "$SWLOG_FILE"
                  echo "`/bin/timestamp` : FILE_DOES_NOT_EXIST_split:$version" >> $SWLOG_FILE
                  t2ValNotify "emmcNoFile_split" "$version"
             fi
       else
-            echo "`/bin/timestamp` : Cannot Upgrade. Either versions($version & $currVers) are same or Retry count($count) exceeded 5" >> $SWLOG_FILE
+            echo "`/bin/timestamp` : Requested eMMC version is not newer or retry limit reached." >> "$SWLOG_FILE"
             t2CountNotify "SCARD_INFO_emmc_noUpgd"
       fi
 else
