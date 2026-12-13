@@ -128,18 +128,12 @@ getEcmMac()
 
 getEthernetMacAddress()
 {
-	EtherMac=""
-    if [ -n "$ETHERNET_INTERFACE" ] && [ -e "/sys/class/net/$ETHERNET_INTERFACE" ]; then
-        EtherMac=$(ifconfig "$ETHERNET_INTERFACE" | awk '/HWaddr/ {print $5}' | head -n1)
-    fi
+    EtherMac=$(ifconfig $ETHERNET_INTERFACE  | awk '/HWaddr/ {print $5}')
 }
 
 getMocaMac()
 {
-	MocaMac=""
-    if [ -n "$MOCA_INTERFACE" ] && [ -e "/sys/class/net/$MOCA_INTERFACE" ]; then
-        MocaMac=$(ifconfig "$MOCA_INTERFACE" | awk '/HWaddr/ {print $5}' | head -n 1)
-    fi
+    MocaMac=$(ifconfig $MOCA_INTERFACE | awk '/HWaddr/ {print $5}')
 }
 
 getWiFiMac()
