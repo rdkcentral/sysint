@@ -36,7 +36,8 @@ if [ -f /etc/os-release ]; then
         export CORE_PATH=$CORE_PATH
 fi
 
-if [ "$BUILD_TYPE" != "prod" ] && [ -f $PERSISTENT_PATH/rfc.properties ]; then
+# Only trust the override if it is a regular file (not a symlink) owned by root
+if [ "$BUILD_TYPE" != "prod" ] && [ -f "$PERSISTENT_PATH/rfc.properties" ] && [ ! -L "$PERSISTENT_PATH/rfc.properties" ] && [ "$(stat -c %u "$PERSISTENT_PATH/rfc.properties" 2>/dev/null)" = "0" ]; then
     . $PERSISTENT_PATH/rfc.properties
 else
    . /etc/rfc.properties

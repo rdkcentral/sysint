@@ -65,12 +65,12 @@ upload() {
          fi
     fi
     # Checking whether cores are leading to /opt size exceeding.
-    count=`ls $CORE_PATH | grep $process | wc -l`
+    count=`ls $CORE_PATH | grep "$process" | wc -l`
     while [ $count -gt 5 ]; do
-        oldcore=`ls -t $CORE_PATH | grep $process | tail -1`
+        oldcore=`ls -t $CORE_PATH | grep "$process" | tail -1`
         echo $(/bin/timestamp) "Deleting $oldcore as the same process has more than 5 cores in $CORE_PATH" >> $LOG_PATH/core_log.txt
-        rm -rf $CORE_PATH/$oldcore
-        count=`ls $CORE_PATH | grep $process | wc -l`
+        rm -rf "$CORE_PATH/$oldcore"
+        count=`ls $CORE_PATH | grep "$process" | wc -l`
     done
 
     sh /lib/rdk/diskCleanup.sh
@@ -324,7 +324,8 @@ if [ "$HDD_ENABLED" = "false" ] && [ "$1" = "rf4ceMgr" ];then
 fi
 
 if  [ "$1" = "xcal-discovery-" ] || [ "$1" = "xdiscovery" ] || [ "$1" = "IARMDaemonMain" ] ||
-    [ "$1" = "AppMSOTarget" ] || [ "$1" = "dsMgrMain" ] || [ "$1" = "irMgrMain" ] ||
+	[ "$1" = "dsMgrMain" ] || [ "$1" = "DeviceSettings" ] || [ "$1" = "DsMgrPlugin" ] ||
+    [ "$1" = "AppMSOTarget" ] || [ "$1" = "irMgrMain" ] ||
     [ "$1" = "pwrMgrMain" ] || [ "$1" = "mfrMgrMain" ] || [ "$1" = "sysMgrMain" ] ||
     [ "$1" = "vrexMgrMain" ] || [ "$1" = "deviceUpdateMgrMain" ] || [ "$1" = "CecDaemonMain" ] ||
     [ "$1" = "socprovisioning" ] || [ "$1" = "xcal-device" ] || [ "$1" = "vodClientApp" ] ||
