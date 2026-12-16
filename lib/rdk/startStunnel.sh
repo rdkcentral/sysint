@@ -47,11 +47,14 @@ usage()
 
 echo_t "STUNNEL: Build type is $BUILD_TYPE"
 
-if [ ! -f /lib/rdk/tunnelUtils.sh ]; then
-    echo_t "STUNNEL: /lib/rdk/tunnelUtils.sh not found. Exiting..."
-    exit 1
-fi
-. /lib/rdk/tunnelUtils.sh
+# A PID that is safe to signal: numeric and not init
+is_pid()
+{
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -gt 1 ]
+}
 
 is_non_prod_build()
 {
@@ -85,21 +88,6 @@ REVERSESSHARGS=$5
 SHORTSARGS=$6
 NONSHORTSARGS=$7
 
-invalid_arg()
-{
-    echo_t "STUNNEL: Invalid argument ($1). Exiting..."
-    t2CountNotify "SHORTS_STUNNEL_ARGS_INVALID"
-    exit 1
-}
-
-is_port "$LOCAL_PORT" 1024              || invalid_arg "local port"
-is_port "$JUMP_PORT" 1                  || invalid_arg "jump port"
-is_host "$JUMP_FQDN"                    || invalid_arg "jump fqdn"
-is_host_or_ipv6 "$JUMP_SERVER"          || invalid_arg "jump server"
-is_reverse_ssh_args "$REVERSESSHARGS"   || invalid_arg "reverse ssh args"
-[ -z "$SHORTSARGS" ]    || is_host_port_args "$SHORTSARGS"    || invalid_arg "shorts args"
-[ -z "$NONSHORTSARGS" ] || is_host_port_args "$NONSHORTSARGS" || invalid_arg "non-shorts args"
-
 echo_t "SHORTSARGS :$SHORTSARGS"
 echo_t "NONSHORTSARGS :$NONSHORTSARGS"
 
@@ -121,7 +109,7 @@ fi
 
 RUN_DIR=/run/stunnel
 STUNNEL_PID_FILE=$RUN_DIR/stunnel_$LOCAL_PORT.pid
-REVSSH_PID_FILE=/var/tmp/rssh.pid
+REVSSH_PID_FILE=/run/rssh.pid
 STUNNEL_CONF_FILE=$RUN_DIR/stunnel_$LOCAL_PORT.conf
 
 # Root-only runtime directory; /tmp is world-writable

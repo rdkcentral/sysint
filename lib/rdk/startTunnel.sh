@@ -27,12 +27,14 @@ usage()
   echo "USAGE:   startTunnel.sh {start|stop} {args}"
 }
 
-# Shared argument validators; never continue without them
-if [ ! -f /lib/rdk/tunnelUtils.sh ]; then
-    echo "Error: /lib/rdk/tunnelUtils.sh not found" >&2
-    exit 1
-fi
-. /lib/rdk/tunnelUtils.sh
+# A PID that is safe to signal: numeric and not init
+is_pid()
+{
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -gt 1 ]
+}
 
 # SIGKILL the PID in rssh.pid only if it is numeric and still an ssh client
 kill_rssh()
@@ -66,15 +68,6 @@ case $oper in
                  exit 127
              fi
 
-             # Re-split exactly as the unquoted $* did, but without globbing
-             args="$*"
-             set -f
-             set -- $args
-             if ! is_ssh_args "$@"; then
-                 echo "Error: invalid ssh arguments" >&2
-                 exit 1
-             fi
-
              KEY_FILE=/tmp/webpa-user
              trap 'rm -f "$KEY_FILE"' EXIT
              # A signal must end the script, not just remove the key and carry on
@@ -90,13 +83,13 @@ case $oper in
                  echo "Error: unable to obtain key file" >&2
                  exit 1
              fi
-             /usr/bin/ssh -i "$KEY_FILE" "$@"
+             /usr/bin/ssh -i "$KEY_FILE" $*
              rm -f "$KEY_FILE"
              exit 1
              ;;
            stop)
-             kill_rssh /var/tmp/rssh.pid || echo "Warning: rssh.pid not trusted or process not an ssh client, not killing" >&2
-             rm -f /var/tmp/rssh.pid
+             kill_rssh /run/rssh.pid || echo "Warning: rssh.pid not trusted or process not an ssh client, not killing" >&2
+             rm -f /run/rssh.pid
              exit 1
              ;;
            *)
