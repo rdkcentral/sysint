@@ -42,7 +42,7 @@ kill_rssh()
     { read -r _pid < "$_pidfile" || [ -n "$_pid" ]; } 2>/dev/null
     is_pid "$_pid" || return 1
     case "$(cat "/proc/$_pid/comm" 2>/dev/null)" in
-        ssh|dbclient|dropbear*) kill -9 "$_pid" ;;
+        ssh|dbclient) kill -9 "$_pid" ;;
         *) return 1 ;;
     esac
 }
