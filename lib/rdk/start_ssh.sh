@@ -76,20 +76,53 @@ fi
 echo $$ > "$PID_FILE"
 trap 'rm -f "$PID_FILE"' EXIT
 
+# Accepts only dotted-quad addresses; rejects 0.x.x.x (includes 0.0.0.0, which
+# would make dropbear listen on every interface) and ambiguous leading zeros
 is_ipv4()
 {
     case "$1" in
-        ''|*[!0-9.]*) return 1 ;;
+        ''|*[!0-9.]*|.*|*.|*..*) return 1 ;;
     esac
+    _oldifs=$IFS
+    IFS=.
+    set -- $1
+    IFS=$_oldifs
+    [ $# -eq 4 ] || return 1
+    _first=1
+    for _o in "$@"; do
+        case "$_o" in
+            ????*|0?*) return 1 ;;
+        esac
+        [ "$_o" -le 255 ] || return 1
+        if [ $_first -eq 1 ]; then
+            [ "$_o" -ne 0 ] || return 1
+            _first=0
+        fi
+    done
     return 0
 }
 
+# Rejects the unspecified address in any spelling (::, 0::0, 0:0:0:0:0:0:0:0)
 is_ipv6()
 {
     case "$1" in
-        ''|*[!0-9A-Fa-f:]*) return 1 ;;
+        ''|*[!0-9A-Fa-f:]*|*:::*) return 1 ;;
+        *:*) ;;
+        *) return 1 ;;
     esac
-    return 0
+    _oldifs=$IFS
+    IFS=:
+    set -- $1
+    IFS=$_oldifs
+    [ $# -le 9 ] || return 1
+    _nonzero=0
+    for _g in "$@"; do
+        case "$_g" in
+            ?????*) return 1 ;;
+            *[1-9A-Fa-f]*) _nonzero=1 ;;
+        esac
+    done
+    [ $_nonzero -eq 1 ]
 }
 
 ipAddress=""
