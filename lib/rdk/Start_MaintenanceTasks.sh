@@ -69,7 +69,7 @@ SWUPDATE_LOG_FILE="$LOG_PATH/swupdate.log"
 # Task binaries/ scripts
 RFC_BIN="$COMMON_BIN_LOCATION/rfcMgr"
 SWUPDATE_BIN="$COMMON_BIN_LOCATION/rdkvfwupgrader"
-LOGUPLOAD_SCRIPT="$RDK_PATH/uploadSTBLogs.sh"
+LOG_UPLOAD_BIN_PATH="/usr/bin/logupload"
 
 # Log Functions
 rfcLog ()
@@ -141,17 +141,26 @@ runMaintenanceLogUploadTask()
           . /etc/dcm.properties
     fi
     
-    if [ -f "$LOGUPLOAD_SCRIPT" ]; then
+    if [ -f "$LOG_UPLOAD_BIN_PATH" ]; then
         logUploadLog "Starting log upload"
-        upload_protocol=$(grep 'LogUploadSettings:UploadRepository:uploadProtocol' /tmp/DCMSettings.conf | cut -d '=' -f2 | sed 's/^"//; s/"$//')
-        [ -z "$upload_protocol" ] && upload_protocol='HTTP'
-        logUploadLog "upload_protocol: $upload_protocol"
-
-        httplink=$(grep 'LogUploadSettings:UploadRepository:URL' /tmp/DCMSettings.conf | cut -d '=' -f2 | sed 's/^"//; s/"$//')
-        if [ -n "$httplink" ]; then
-            upload_httplink="$httplink"
+        
+        if [ -L "/tmp/DCMSettings.conf" ]; then
+            logUploadLog "ERROR: DCMSettings.conf is a symlink"
         else
-            logUploadLog "'LogUploadSettings:UploadRepository:URL' is not found in DCMSettings.conf"
+            upload_protocol=$(grep 'LogUploadSettings:UploadRepository:uploadProtocol' /tmp/DCMSettings.conf | cut -d '=' -f2 | sed 's/^"//; s/"$//')
+            [ -z "$upload_protocol" ] && upload_protocol='HTTPS'
+            logUploadLog "upload_protocol: $upload_protocol"
+
+            httplink=$(grep 'LogUploadSettings:UploadRepository:URL' /tmp/DCMSettings.conf | cut -d '=' -f2 | sed 's/^"//; s/"$//')
+            if [ -n "$httplink" ]; then
+                if echo "$httplink" | grep -qE '^https?://'; then
+                    upload_httplink="$httplink"
+                else
+                    logUploadLog "ERROR: Invalid URL format in DCMSettings.conf"
+                fi
+            else
+                logUploadLog "'LogUploadSettings:UploadRepository:URL' is not found in DCMSettings.conf"
+            fi
         fi
 
         if [ "$BUILD_TYPE" != "prod" ] && [ -f /opt/dcm.properties ]; then
@@ -165,27 +174,29 @@ runMaintenanceLogUploadTask()
         uploadOnReboot=0
         uploadCheck=$(grep 'urn:settings:LogUploadSettings:UploadOnReboot' /tmp/DCMSettings.conf | cut -d '=' -f2 | sed 's/^"//; s/"$//')
         if [ "$uploadCheck" = "true" ]; then
-            logUploadLog "The value of 'UploadOnReboot' is 'true', executing script uploadSTBLogs.sh"
+            logUploadLog "The value of 'UploadOnReboot' is 'true', executing logupload binary"
             uploadOnReboot=1
         elif [ "$uploadCheck" = "false" ]; then
-            logUploadLog "The value of 'UploadOnReboot' is 'false', executing script uploadSTBLogs.sh"
+            logUploadLog "The value of 'UploadOnReboot' is 'false', executing logupload binary"
         else
             logUploadLog "Nothing to do here for uploadCheck value = $uploadCheck"
         fi
 
         if [ -n "$TriggerType" ] && [ "$TriggerType" -eq "$ON_DEMAND_LOG_UPLOAD" ]; then
             logUploadLog "Application triggered on demand log upload"
-            sh $LOGUPLOAD_SCRIPT "$tftp_server" 1 1 "$uploadOnReboot" "$upload_protocol" "$upload_httplink" "$TriggerType" 2>/dev/null
+            logUploadLog "Executing logupload binary: $LOG_UPLOAD_BIN_PATH"
+            "$LOG_UPLOAD_BIN_PATH" "$tftp_server" 1 1 "$uploadOnReboot" "$upload_protocol" "$upload_httplink" "ondemand" >> /opt/logs/dcmscript.log
             result=$?
         else
             logUploadLog "Log upload triggered from regular execution"
-            nice -n 19 sh $LOGUPLOAD_SCRIPT "$tftp_server" 1 1 "$uploadOnReboot" "$upload_protocol" "$upload_httplink" &
+            logUploadLog "Executing logupload binary: $LOG_UPLOAD_BIN_PATH"
+            nice -n 19 "$LOG_UPLOAD_BIN_PATH" "$tftp_server" 1 1 "$uploadOnReboot" "$upload_protocol" "$upload_httplink" >> /opt/logs/dcmscript.log &
             bg_pid=$!
             wait $bg_pid
             result=$?
         fi
     else
-        logUploadLog "LOGUPLOAD script not found"
+        logUploadLog "LOGUPLOAD binary not found"
         result=-1
     fi
 
@@ -221,3 +232,4 @@ case "$1" in
         exit 2
         ;;
 esac
+

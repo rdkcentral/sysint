@@ -46,6 +46,7 @@ logMsg "enter"
 . /etc/device.properties
 . $RDK_PATH/utils.sh
 
+
 if [ "$DEVICE_TYPE" != "mediaclient" ]; then
     export SNMP_BIN_DIR=/mnt/nfs/bin/target-snmp/bin
     export MIBS=ALL
@@ -127,12 +128,18 @@ getEcmMac()
 
 getEthernetMacAddress()
 {
-    EtherMac=$(ifconfig $ETHERNET_INTERFACE  | awk '/HWaddr/ {print $5}')
+	EtherMac=""
+    if [ -n "$ETHERNET_INTERFACE" ] && [ -e "/sys/class/net/$ETHERNET_INTERFACE" ]; then
+        EtherMac=$(ifconfig "$ETHERNET_INTERFACE" | awk '/HWaddr/ {print $5}' | head -n1)
+    fi
 }
 
 getMocaMac()
 {
-    MocaMac=$(ifconfig $MOCA_INTERFACE | awk '/HWaddr/ {print $5}')
+	MocaMac=""
+    if [ -n "$MOCA_INTERFACE" ] && [ -e "/sys/class/net/$MOCA_INTERFACE" ]; then
+        MocaMac=$(ifconfig "$MOCA_INTERFACE" | awk '/HWaddr/ {print $5}' | head -n 1)
+    fi
 }
 
 getWiFiMac()
@@ -278,8 +285,10 @@ getDeviceSerialNumber()
 getBluetoothMac()
 {
     bluetooth_mac="00:00:00:00:00:00"
-    if [ "$BLUETOOTH_ENABLED" = "true" ]; then
-        bluetooth_mac=$(getDeviceBluetoothMac)
+    if [ -f /lib/rdk/readBTAddress-vendor.sh ]; then
+        bluetooth_mac=`sh /lib/rdk/readBTAddress-vendor.sh`
+    else
+        bluetooth_mac=`sh /lib/rdk/readBTAddress-generic.sh`
     fi
 
     echo "$bluetooth_mac"
