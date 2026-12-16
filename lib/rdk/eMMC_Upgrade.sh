@@ -168,12 +168,12 @@ if [ "$version" != "" ] && [ ! -f /tmp/.eMMC_Upgrade ]; then
                       echo $count > $eMMCFW_UPGRADE_RETRY_COUNT_FILE
                  fi
             else
-                 echo "`/bin/timestamp` : No unique matching image for version [$version]. Cannot upgrade." >> "$SWLOG_FILE"
+                 echo "`/bin/timestamp` : Upgrade $version DOES NOT EXIST. Cannot Upgrade." >> "$SWLOG_FILE"
                  echo "`/bin/timestamp` : FILE_DOES_NOT_EXIST_split:$version" >> $SWLOG_FILE
                  t2ValNotify "emmcNoFile_split" "$version"
             fi
       else
-            echo "`/bin/timestamp` : Requested eMMC version is not newer or retry limit reached." >> "$SWLOG_FILE"
+            echo "`/bin/timestamp` : Cannot Upgrade. Either versions($version & $currVers) are same or Retry count($count) exceeded 5" >> "$SWLOG_FILE"
             t2CountNotify "SCARD_INFO_emmc_noUpgd"
       fi
 else
