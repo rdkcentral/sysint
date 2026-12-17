@@ -88,8 +88,8 @@ case $oper in
              exit 1
              ;;
            stop)
-             kill_rssh /run/rssh.pid || echo "Warning: rssh.pid not trusted or process not an ssh client, not killing" >&2
-             rm -f /run/rssh.pid
+             kill_rssh /var/tmp/rssh.pid || echo "Warning: rssh.pid not trusted or process not an ssh client, not killing" >&2
+             rm -f /var/tmp/rssh.pid
              exit 1
              ;;
            *)

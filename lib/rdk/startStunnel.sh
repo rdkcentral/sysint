@@ -109,7 +109,7 @@ fi
 
 RUN_DIR=/run/stunnel
 STUNNEL_PID_FILE=$RUN_DIR/stunnel_$LOCAL_PORT.pid
-REVSSH_PID_FILE=/run/rssh.pid
+REVSSH_PID_FILE=/var/tmp/rssh.pid
 STUNNEL_CONF_FILE=$RUN_DIR/stunnel_$LOCAL_PORT.conf
 
 # Root-only runtime directory; /tmp is world-writable
