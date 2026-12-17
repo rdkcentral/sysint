@@ -64,7 +64,7 @@ if ! mkdir -p /run 2>/dev/null; then
 fi
 if [ -f "$PID_FILE" ]; then
     if read -r _pid < "$PID_FILE" 2>/dev/null && [ -n "$_pid" ] && [ -d "/proc/$_pid" ]; then
-        echo "An instance of start_ssh.sh is already running !!! Exiting !!!"
+        echo "start_ssh.sh: another instance is running (PID $_pid, from $PID_FILE), exiting"
         exit 0
     fi
 fi
