@@ -28,11 +28,19 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
      . /lib/rdk/utils.sh
 fi
 if [ -f /etc/mount-utils/getConfigFile.sh ];then
-      mkdir -p /tmp/.dropbear
+      # getConfigFile only generates the fixed /tmp/.dropbear/dropcfg{1,2} paths, so the
+      # directory stays in /tmp: always recreate it with an atomic mkdir (no -p) so it is
+      # guaranteed to be freshly created by us, failing if another process won the race
+      DROPBEAR_DIR="/tmp/.dropbear"
+      rm -rf "$DROPBEAR_DIR"
+      if ! mkdir -m 700 "$DROPBEAR_DIR" 2>/dev/null; then
+          echo "Failed to create $DROPBEAR_DIR securely"
+          exit 1
+      fi
       . /etc/mount-utils/getConfigFile.sh
 
-      DROPBEAR_PARAMS_1="/tmp/.dropbear/dropcfg1"
-      DROPBEAR_PARAMS_2="/tmp/.dropbear/dropcfg2"
+      DROPBEAR_PARAMS_1="$DROPBEAR_DIR/dropcfg1"
+      DROPBEAR_PARAMS_2="$DROPBEAR_DIR/dropcfg2"
 
       getConfigFile $DROPBEAR_PARAMS_1
 
@@ -49,16 +57,24 @@ if [ -f /etc/mount-utils/getConfigFile.sh ];then
       fi
 fi
 WAREHOUSE_ENV="$RAMDISK_PATH/warehouse_mode_active"
-if [ -f /tmp/SSH.pid ]
-then
-   if [ -d /proc/$(cat /tmp/SSH.pid) ]
-   then
-      echo "An instance of startSSH.sh is already running !!! Exiting !!!"
-      exit 0
-   fi
+PID_FILE="/run/start_ssh.pid"
+if ! mkdir -p /run 2>/dev/null; then
+    echo "Failed to create /run directory"
+    exit 1
 fi
-
-echo $$ > /tmp/SSH.pid
+if [ -f "$PID_FILE" ]; then
+    if read -r _pid < "$PID_FILE" 2>/dev/null && [ -n "$_pid" ] && [ -d "/proc/$_pid" ]; then
+        echo "start_ssh.sh: another instance is running (PID $_pid, from $PID_FILE), exiting"
+        exit 0
+    fi
+fi
+rm -f "$PID_FILE"
+if ! ( umask 077; set -C; : > "$PID_FILE" ) 2>/dev/null || [ ! -O "$PID_FILE" ] || [ -L "$PID_FILE" ]; then
+    echo "Failed to create PID file securely"
+    exit 1
+fi
+echo $$ > "$PID_FILE"
+trap 'rm -f "$PID_FILE"' EXIT
 
 ipAddress=""
 checkForInterface()
@@ -75,6 +91,7 @@ checkForInterface()
 }
 
 USE_DEVKEYS="-f authorized_keys_dev"
+# tr181 -g returns the value on stderr, so stderr must be captured
 DEVICETYPE=$(tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Identity.DeviceType 2>&1)
 if [ "$BUILD_TYPE" = "prod" ] && [ "$DEVICETYPE" = "PROD" ]; then
     USE_DEVKEYS=""
@@ -108,22 +125,15 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
       do
            if [ "$WIFI_INTERFACE" ] && [ ! "$ipAddress" ];then
                  checkForInterface "$WIFI_INTERFACE"
-                 ipAddress+=" "
-                 ipAddress+=$ipv6address
-                 ipAddress+=" "
-                 ipAddress+=$ipv4address
+                 ipAddress="$ipAddress $ipv6address $ipv4address"
            fi
            Interface=`getMoCAInterface`
            checkForInterface "$Interface"
-           ipAddress+=" "
-           ipAddress+=$ipv6address
-           ipAddress+=" "
-           ipAddress+=$ipv4address
+           ipAddress="$ipAddress $ipv6address $ipv4address"
            break
 
            if [ "$isMOCASSHEnable" = "true" ];then
-               ipAddress+=" "
-               ipAddress+=`ifconfig $MOCA_INTERFACE |grep 169.254.* |tr -s ' '| cut -d ' ' -f3 | sed -e 's/addr://g'`
+               ipAddress="$ipAddress `ifconfig $MOCA_INTERFACE |grep 169.254.* |tr -s ' '| cut -d ' ' -f3 | sed -e 's/addr://g'`"
            fi
            sleep 5
      done
@@ -132,8 +142,13 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
      IP_ADDRESS_PARAM=""
      for i in $ipAddress;
      do
-          IP_ADDRESS_PARAM+="-p $i:22 "
+          IP_ADDRESS_PARAM="$IP_ADDRESS_PARAM -p $i:22"
      done
+     if [ -z "$IP_ADDRESS_PARAM" ]; then
+         # An empty list would make dropbear listen on every interface
+         echo "No valid IP address to bind dropbear to, not starting"
+         exit 1
+     fi
      if [ -e /sbin/dropbear ] || [ -e /usr/sbin/dropbear ] ; then
           if [ -f /etc/os-release ];then
                 if [ "$COMMUNITY_BUILDS" = "true" ]; then
@@ -154,7 +169,7 @@ startDropbear()
      ipAddress=$1
      echo --------- $interface got an ip $ipAddress starting dropbear service ---------
      if [ -f /etc/os-release ];then
-          /bin/systemctl set-environment IP_ADDRESS=$ipAddress
+          /bin/systemctl set-environment IP_ADDRESS="$ipAddress"
           if [ "$COMMUNITY_BUILDS" = "true" ]; then
                 /bin/systemctl set-environment DROPBEAR_PARAMS="-r $DROPBEAR_PARAMS"
           else
