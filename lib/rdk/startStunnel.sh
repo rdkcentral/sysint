@@ -82,6 +82,13 @@ fi
 #    4) Port number of stunnel's server instance at jump server
 LOCAL_PORT=$1
 JUMP_FQDN=$2
+# Reject anything that could inject extra stunnel config directives
+case "$JUMP_FQDN" in
+    ''|*[!a-zA-Z0-9.-]*)
+        echo_t "STUNNEL: Invalid jump-server hostname. Exiting..."
+        exit 1
+        ;;
+esac
 JUMP_SERVER=$3
 JUMP_PORT=$4
 REVERSESSHARGS=$5
@@ -143,7 +150,7 @@ PROD_SAN=$DEFAULT_PROD_SAN
 echo "cert        = $CERT_PATH"          >> "$STUNNEL_CONF_FILE"
 echo "CAfile      = $CA_FILE"            >> "$STUNNEL_CONF_FILE"
 echo "verifyChain = yes"                 >> "$STUNNEL_CONF_FILE"
-echo "checkHost   = $JUMP_FQDN"          >> "$STUNNEL_CONF_FILE"
+printf 'checkHost   = %s\n' "$JUMP_FQDN" >> "$STUNNEL_CONF_FILE"
 
 DEVICETYPE=`tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Identity.DeviceType 2>&1`
 echo_t "STUNNEL: Device type is $DEVICETYPE"

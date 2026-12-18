@@ -33,6 +33,19 @@ if [ -z "$FKPS_URL" ]; then
     FKPS_URL="$FKPS_DEFAULT"
 fi
 
+# Prints the override read from file $1 only if the whole filtered content
+# is a single allowed https URL; otherwise prints nothing (caller keeps default).
+readHttpsOverride()
+{
+    overrideContent=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$1" 2>/dev/null)
+    case "$overrideContent" in
+        *[[:space:]]*) return 0 ;;
+    esac
+    if printf '%s\n' "$overrideContent" | grep -Eq '^https://[A-Za-z0-9._~:/?#@%&=+,-]+$'; then
+        printf '%s' "$overrideContent"
+    fi
+}
+
 getFKPSBURL()
 {
     # assign default URL
@@ -42,7 +55,7 @@ getFKPSBURL()
     # if configuration file exists and build type is not production
     # then read URL from configuration file
     if [ -f $PERSISTENT_PATH/fkpsb.conf ] && [ "$BUILD_TYPE" != "prod" ] ; then
-        urlString=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$PERSISTENT_PATH/fkpsb.conf" 2>/dev/null | head -n1)
+        urlString=$(readHttpsOverride "$PERSISTENT_PATH/fkpsb.conf")
         if [ -n "$urlString" ] ; then
             result=${urlString}
         fi
@@ -61,7 +74,7 @@ getFKPSURL()
     # if configuration file exists and build type is not production
     # then read URL from configuration file
     if [ -f $PERSISTENT_PATH/fkps.conf ] && [ "$BUILD_TYPE" != "prod" ] ; then
-        urlString=$(grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$PERSISTENT_PATH/fkps.conf" 2>/dev/null | head -n1)
+        urlString=$(readHttpsOverride "$PERSISTENT_PATH/fkps.conf")
         if [ -n "$urlString" ] ; then
             result=${urlString}
         fi
