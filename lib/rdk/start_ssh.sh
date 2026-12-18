@@ -29,12 +29,12 @@ if [ "$DEVICE_TYPE" = "mediaclient" ]; then
 fi
 if [ -f /etc/mount-utils/getConfigFile.sh ];then
       # getConfigFile only generates the fixed /tmp/.dropbear/dropcfg{1,2} paths, so the
-      # directory stays in /tmp: discard a symlink or foreign-owned one and verify the result
+      # directory stays in /tmp: always recreate it with an atomic mkdir (no -p) so it is
+      # guaranteed to be freshly created by us, failing if another process won the race
       DROPBEAR_DIR="/tmp/.dropbear"
-      if [ -L "$DROPBEAR_DIR" ] || { [ -e "$DROPBEAR_DIR" ] && [ ! -O "$DROPBEAR_DIR" ]; }; then
-          rm -rf "$DROPBEAR_DIR"
-      fi
-      if ! ( umask 077; mkdir -p "$DROPBEAR_DIR" ) 2>/dev/null || [ -L "$DROPBEAR_DIR" ] || [ ! -d "$DROPBEAR_DIR" ] || [ ! -O "$DROPBEAR_DIR" ] || ! chmod 700 "$DROPBEAR_DIR" 2>/dev/null; then
+      rm -rf "$DROPBEAR_DIR"
+      if ! mkdir -m 700 "$DROPBEAR_DIR" 2>/dev/null; then
+          echo "Failed to create $DROPBEAR_DIR securely"
           exit 1
       fi
       . /etc/mount-utils/getConfigFile.sh
