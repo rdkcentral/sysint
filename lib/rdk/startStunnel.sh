@@ -31,6 +31,8 @@ fi
 export TERM=xterm
 export HOME=/home/root
 
+RDK_SECURE_DEBUG_CHECK_BIN="/usr/bin/rdk-secure-debug-check"
+
 # log format
 DT_TIME=$(/bin/timestamp)
 LOG_FILE="$LOG_PATH/stunnel.log"
@@ -49,7 +51,22 @@ echo_t "STUNNEL: Build type is $BUILD_TYPE"
 
 is_non_prod_build()
 {
-    [ -n "$BUILD_TYPE" ] && rdk-secure-debug-check
+    if [ -n "$BUILD_TYPE" ] && [ -f "$RDK_SECURE_DEBUG_CHECK_BIN" ]; then
+        "$RDK_SECURE_DEBUG_CHECK_BIN"
+        result=$?
+    else
+        result=-1
+    fi
+
+    if [ "$result" -eq 0 ]; then
+        return 0
+    elif [ "$result" -eq -1 ] && [ -n "$BUILD_TYPE" ] && [ "$BUILD_TYPE" != "prod" ]; then
+        echo_t "STUNNEL: Secure debug binary unavailable; using BUILD_TYPE=$BUILD_TYPE."
+        return 0
+    fi
+
+    echo_t "STUNNEL: Secure debug check failed (result=$result); defaulting to PROD behavior."
+    return 1
 }
 
 if [ $# -lt 5 ]; then
