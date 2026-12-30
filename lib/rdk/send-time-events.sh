@@ -19,6 +19,19 @@
 ##############################################################################
 
 if [ "x$1" = "xsystimeset" ]; then
+	# /tmp is world-writable: only trust the flag if it is a regular, root-owned file not writable by group/other
+	FLAG=/tmp/systimeset
+	if [ ! -f "$FLAG" ] || [ -L "$FLAG" ]; then
+		echo "Ignoring $FLAG: missing or symlink"
+		exit 0
+	fi
+	owner=$(stat -c %u "$FLAG" 2>/dev/null)
+	mode=$(stat -c %a "$FLAG" 2>/dev/null)
+	if [ "$owner" != "0" ] || [ -z "$mode" ] || [ $((0$mode & 022)) -ne 0 ]; then
+		echo "Ignoring $FLAG: not root-owned or writable by group/other"
+		exit 0
+	fi
+
 	/usr/bin/dbus-send --system --type=signal --dest=org.Systime /org/Systime org.Systime.TimeSet \
     		string:"System time has been set to LKG or BUILD"
 elif [ "x$1" = "xntpsyncset" ]; then
