@@ -25,7 +25,7 @@ alias top='top -n 1 -b -s'
 alias sync='sync'
 alias date='date -u'
 
-/bin/journalctl --help | grep -qw "\-\-utc"
+/bin/journalctl --help | grep -w -- "--utc" > /dev/null
 
 # store exit status of grep
 # if found grep will return 0 exit status
