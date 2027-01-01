@@ -47,6 +47,15 @@ usage()
 
 echo_t "STUNNEL: Build type is $BUILD_TYPE"
 
+# A PID that is safe to signal: numeric and not init
+is_pid()
+{
+    case "$1" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "$1" -gt 1 ]
+}
+
 is_non_prod_build()
 {
     [ -n "$BUILD_TYPE" ] && [ "$BUILD_TYPE" != "prod" ]
@@ -73,6 +82,13 @@ fi
 #    4) Port number of stunnel's server instance at jump server
 LOCAL_PORT=$1
 JUMP_FQDN=$2
+# Reject anything that could inject extra stunnel config directives
+case "$JUMP_FQDN" in
+    ''|*[!a-zA-Z0-9.-]*)
+        echo_t "STUNNEL: Invalid jump-server hostname. Exiting..."
+        exit 1
+        ;;
+esac
 JUMP_SERVER=$3
 JUMP_PORT=$4
 REVERSESSHARGS=$5
@@ -98,23 +114,31 @@ else
     fi
 fi
 
-STUNNEL_PID_FILE=/tmp/stunnel_$LOCAL_PORT.pid
+RUN_DIR=/run/stunnel
+STUNNEL_PID_FILE=$RUN_DIR/stunnel_$LOCAL_PORT.pid
 REVSSH_PID_FILE=/var/tmp/rssh.pid
-STUNNEL_CONF_FILE=/tmp/stunnel_$LOCAL_PORT.conf
+STUNNEL_CONF_FILE=$RUN_DIR/stunnel_$LOCAL_PORT.conf
 
-echo  "pid = $STUNNEL_PID_FILE"           > $STUNNEL_CONF_FILE
-echo  "output=$LOG_FILE"                 >> $STUNNEL_CONF_FILE
-echo  "debug = 7"                        >> $STUNNEL_CONF_FILE
-echo  "[ssh]"                            >> $STUNNEL_CONF_FILE
-echo  "client = yes"                     >> $STUNNEL_CONF_FILE
+# Root-only runtime directory; /tmp is world-writable
+if [ -L "$RUN_DIR" ] || ! mkdir -p "$RUN_DIR" 2>/dev/null || ! chmod 700 "$RUN_DIR" 2>/dev/null; then
+    echo_t "STUNNEL: Unable to prepare $RUN_DIR. Exiting..."
+    exit 1
+fi
+trap 'rm -f "$STUNNEL_CONF_FILE"' EXIT
+
+echo  "pid = $STUNNEL_PID_FILE"           > "$STUNNEL_CONF_FILE"
+echo  "output=$LOG_FILE"                 >> "$STUNNEL_CONF_FILE"
+echo  "debug = 7"                        >> "$STUNNEL_CONF_FILE"
+echo  "[ssh]"                            >> "$STUNNEL_CONF_FILE"
+echo  "client = yes"                     >> "$STUNNEL_CONF_FILE"
 
 # Use localhost to listen on both IPv4 and IPv6
-echo "accept = localhost:$LOCAL_PORT"    >> $STUNNEL_CONF_FILE
-echo "connect = $JUMP_SERVER:$JUMP_PORT" >> $STUNNEL_CONF_FILE
+echo "accept = localhost:$LOCAL_PORT"    >> "$STUNNEL_CONF_FILE"
+echo "connect = $JUMP_SERVER:$JUMP_PORT" >> "$STUNNEL_CONF_FILE"
 
 extract_stunnel_client_cert
 
-if [ ! -f $CERT_PATH -o ! -f $CA_FILE ]; then
+if [ ! -f "$CERT_PATH" ] || [ ! -f "$CA_FILE" ]; then
     echo_t "STUNNEL: Required cert/CA file not found. Exiting..."
     t2CountNotify "SHORTS_STUNNEL_CERT_FAILURE"
     exit 1
@@ -123,10 +147,10 @@ fi
 # Specify cert, CA file and verification method
 DEV_SAN=$DEFAULT_DEV_SAN
 PROD_SAN=$DEFAULT_PROD_SAN
-echo "cert        = $CERT_PATH"          >> $STUNNEL_CONF_FILE
-echo "CAfile      = $CA_FILE"            >> $STUNNEL_CONF_FILE
-echo "verifyChain = yes"                 >> $STUNNEL_CONF_FILE
-echo "checkHost   = $JUMP_FQDN"          >> $STUNNEL_CONF_FILE
+echo "cert        = $CERT_PATH"          >> "$STUNNEL_CONF_FILE"
+echo "CAfile      = $CA_FILE"            >> "$STUNNEL_CONF_FILE"
+echo "verifyChain = yes"                 >> "$STUNNEL_CONF_FILE"
+printf 'checkHost   = %s\n' "$JUMP_FQDN" >> "$STUNNEL_CONF_FILE"
 
 DEVICETYPE=`tr181 -g Device.DeviceInfo.X_RDKCENTRAL-COM_RFC.Identity.DeviceType 2>&1`
 echo_t "STUNNEL: Device type is $DEVICETYPE"
@@ -134,16 +158,16 @@ if [ ! -z "$DEVICETYPE" ]; then
     if [ "$DEVICETYPE" == "TEST" ] || [ "$DEVICETYPE" == "test" ]; then
         echo_t "STUNNEL: Device type is TEST"
         t2CountNotify "SHORTS_DEVICE_TYPE_TEST"
-        echo "checkHost   = $DEV_SAN"          >> $STUNNEL_CONF_FILE
+        echo "checkHost   = $DEV_SAN"          >> "$STUNNEL_CONF_FILE"
     else
         echo_t "STUNNEL: Device type is PROD"
         t2CountNotify "SHORTS_DEVICE_TYPE_PROD"
-        echo "checkHost   = $PROD_SAN"         >> $STUNNEL_CONF_FILE
+        echo "checkHost   = $PROD_SAN"         >> "$STUNNEL_CONF_FILE"
     fi
 else
     echo_t "STUNNEL: Device type is Unknown, applying PROD SAN policy."
     t2CountNotify "SHORTS_DEVICE_TYPE_PROD"
-    echo "checkHost   = $PROD_SAN"             >> $STUNNEL_CONF_FILE
+    echo "checkHost   = $PROD_SAN"             >> "$STUNNEL_CONF_FILE"
 fi
 
 #Function to find available fd at this point in time
@@ -207,7 +231,7 @@ if [ -f /usr/sbin/NetworkManager ]; then
     $IPTABLE_CMD -I INPUT -i lo -j ACCEPT #accept traffic for localhost (whitebox)
 fi
 
-/usr/bin/stunnel $STUNNEL_CONF_FILE
+/usr/bin/stunnel "$STUNNEL_CONF_FILE"
 if [ $? -ne 0 ]; then
     echo_t "STUNNEL: ERROR - Failed to start stunnel process."
     t2CountNotify "SHORTS_STUNNEL_LAUNCH_FAILURE" "Failed to start stunnel process"
@@ -215,23 +239,33 @@ if [ $? -ne 0 ]; then
 fi
 
 # cleanup sensitive files early
-rm -f $STUNNEL_CONF_FILE
+rm -f "$STUNNEL_CONF_FILE"
 rm -f $D_FILE
 
+# Never SIGKILL a PID read from a file unless it is numeric and still stunnel
+kill_stunnel()
+{
+    is_pid "$1" || return 1
+    [ -r "/proc/$1/comm" ] || return 0
+    case "$(cat "/proc/$1/comm" 2>/dev/null)" in
+        stunnel*) kill -9 "$1" ;;
+        *) echo_t "STUNNEL: PID $1 is not a stunnel process, not killing."; return 1 ;;
+    esac
+}
 
-REVSSHPID1=$(cat $REVSSH_PID_FILE)
-STUNNELPID=$(cat $STUNNEL_PID_FILE)
+REVSSHPID1=$(cat "$REVSSH_PID_FILE" 2>/dev/null)
+STUNNELPID=$(cat "$STUNNEL_PID_FILE" 2>/dev/null)
 
 count=0
 while [ -z "$STUNNELPID" ]; do
     if [ $count -lt 2 ]; then
         sleep 1
         echo_t "STUNNEL: stunnel PID file is not available, Retrying..."
-        STUNNELPID=$(cat $STUNNEL_PID_FILE 2>/dev/null)
+        STUNNELPID=$(cat "$STUNNEL_PID_FILE" 2>/dev/null)
         count=$((count + 1))
     else
-        rm -f $STUNNEL_PID_FILE
-        rm -f $CA_FILE
+        rm -f "$STUNNEL_PID_FILE"
+        rm -f "$CA_FILE"
         if [ "x$CRED_INDEX" == "x0" ]; then
             touch /tmp/.$SE_DEVICE_CERT
         fi
@@ -241,15 +275,26 @@ while [ -z "$STUNNELPID" ]; do
     fi
 done
 
+if ! is_pid "$STUNNELPID"; then
+    rm -f "$STUNNEL_PID_FILE"
+    rm -f "$CA_FILE"
+    if [ "x$CRED_INDEX" == "x0" ]; then
+        touch /tmp/.$SE_DEVICE_CERT
+    fi
+    echo_t "STUNNEL: stunnel PID file has invalid content. Exiting..."
+    t2CountNotify "SHORTS_STUNNEL_CLIENT_FAILURE"
+    exit
+fi
+
 #Starting startTunnel
 /bin/sh /lib/rdk/startTunnel.sh start ${REVERSESSHARGS}${SHORTSARGS}
 
-REVSSHPID2=$(cat $REVSSH_PID_FILE)
+REVSSHPID2=$(cat "$REVSSH_PID_FILE" 2>/dev/null)
 
 #Terminate stunnel if revssh fails.
-if [ -z "$REVSSHPID2" ] || [ "$REVSSHPID1" == "$REVSSHPID2" ]; then
-    kill -9 $STUNNELPID
-    rm -f $STUNNEL_PID_FILE
+if [ -z "$REVSSHPID2" ] || ! is_pid "$REVSSHPID2" || [ "$REVSSHPID1" == "$REVSSHPID2" ]; then
+    kill_stunnel "$STUNNELPID"
+    rm -f "$STUNNEL_PID_FILE"
     if [ "x$CRED_INDEX" == "x0" ]; then
         touch /tmp/.$SE_DEVICE_CERT
     fi
@@ -272,6 +317,6 @@ if [ -f /usr/sbin/NetworkManager ]; then
 fi
 
 echo_t "STUNNEL: Reverse SSH session ended. Exiting..."
-kill -9 $STUNNELPID
-rm -f $STUNNEL_PID_FILE
+kill_stunnel "$STUNNELPID"
+rm -f "$STUNNEL_PID_FILE"
 
